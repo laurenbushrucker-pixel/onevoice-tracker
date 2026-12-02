@@ -205,22 +205,36 @@ function bindReviews(root, onChange) {
 async function loadHome() {
   let h;
   try { h = await api(`/api/home?session=${state.session}`); } catch { return; }
-  const hour = new Date().getHours();
+  const now = new Date(), hour = now.getHours();
+  $("#home-date").textContent = now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
   $("#home-hello").textContent = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-  $("#home-sub").textContent = h.to_review ? `${h.to_review} new ${h.focus ? "session" : "OneVoice"} bill${h.to_review === 1 ? "" : "s"} to review` : "You’re all caught up.";
-  $("#tile-bills-title").textContent = h.focus ? "2027 Session Bills" : "OneVoice Bills";
-  $("#tile-bills").textContent = h.new_bills ? `${h.new_bills} new this week${h.to_review ? ` · ${h.to_review} to review` : ""}`
-    : h.focus ? (h.focus_total ? `${h.focus_total} bill${h.focus_total === 1 ? "" : "s"} on our nine topics` : "Our nine session topics") : "Bills matching the agenda";
-  $("#tile-cal").textContent = h.meetings_this_week ? `${h.meetings_this_week} meeting${h.meetings_this_week === 1 ? "" : "s"} this week` : "Committee meetings and agendas";
-  $("#tile-press").textContent = h.press_new ? `${h.press_new} new this week` : "Senate, House, Governor, agencies";
-  $("#tile-mine").textContent = h.tracked ? `${h.tracked} tracked${h.updates ? ` · ${h.updates} update${h.updates === 1 ? "" : "s"}` : ""}` : "Bills with a Chamber position";
-  if (h.goals_line) $("#tile-goals").textContent = h.goals_line;
-  if (h.meetings_logged) $("#tile-meetings").textContent = `${h.meetings_logged} logged in ${h.goal_year}`;
+  const st = h.session_status || {};
+  $("#home-status").textContent = st.phase === "in"
+    ? `Day ${st.day} of the ${st.year} session · ${st.days_left} day${st.days_left === 1 ? "" : "s"} to sine die`
+    : st.phase ? `The ${st.year} session begins in ${st.days} day${st.days === 1 ? "" : "s"}` : "";
+  $("#hs-new").textContent = h.new_bills;
+  $("#hs-review").textContent = h.to_review;
+  $("#hs-hearings").textContent = h.meetings_this_week;
   $("#nav-dot-bills").hidden = !h.to_review;
+
+  const topics = h.topics || [];
+  document.querySelector(".topics-card").hidden = !topics.length;
+  $("#home-topics").innerHTML = topics.map((t) => `<li><a href="#topic-${esc(t.id)}">
+      <span class="topic-name">${esc(t.title)}</span>
+      ${t.new ? `<span class="topic-new">${t.new} new</span>` : ""}
+      <span class="topic-count" aria-label="${t.count} bill${t.count === 1 ? "" : "s"}">${t.count}</span>
+      <span class="chev" aria-hidden="true">›</span></a></li>`).join("");
+
   $("#home-hearings").hidden = !h.your_hearings.length;
   $("#home-hearings-list").innerHTML = h.your_hearings.map((m) => `
     <li><a href="#calendar"><b>${esc(m.your_bills.join(", "))}</b> · ${esc(m.chamber)} ${esc(m.committee)}
       <span class="date">${esc(fmtWhen(m.start, m.time_text))}${m.location ? " · " + esc(m.location) : ""}</span></a></li>`).join("");
+
+  const pr = h.latest_press || [];
+  $("#home-press").hidden = !pr.length;
+  $("#home-press-list").innerHTML = pr.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">
+      <span class="press-src">${esc(x.source)}${x.published ? " · " + fmtDate(x.published.slice(0, 10)) : ""}</span>
+      <span class="press-title">${esc(x.title)}</span></a></li>`).join("");
   renderGetApp();
 }
 function fmtWhen(iso, fallback) {
@@ -572,6 +586,13 @@ function currentView() {
 }
 function route() {
   hideTip();
+  if (location.hash.startsWith("#topic-")) {  // a topic on the home screen: its bills
+    state.nbMode = "session"; state.nbTopic = location.hash.slice(7);
+    document.querySelectorAll("#nb-topics [data-topic]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.topic === state.nbTopic)));
+    syncNbMode();
+    history.replaceState(null, "", "#newbills");
+    state.nb = { offset: 0, total: 0, results: [] };
+  }
   if (location.hash === "#meetings-new") {  // the big Log Meeting button: open a blank meeting form
     history.replaceState(null, "", "#meetings");
     route();

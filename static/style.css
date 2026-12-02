@@ -647,3 +647,59 @@ ul.plain { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column
   .nb-mode { display: flex; }
   .nb-mode button { flex: 1; }
 }
+
+/* ---------- home screen ---------- */
+#view-home { max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; padding-top: 4px; }
+.hero { position: relative; overflow: hidden; border-radius: 22px; padding: 22px 22px 20px; color: #fff;
+  background: radial-gradient(120% 140% at 100% 0%, rgba(118, 184, 42, 0.35) 0%, rgba(118, 184, 42, 0) 55%), var(--masthead); }
+.hero-date { margin: 0 0 2px; font-size: 0.74rem; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: #b9e08a; }
+.hero h2 { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.01em; }
+.hero-status { margin: 4px 0 0; font-size: 0.92rem; color: rgba(255, 255, 255, 0.78); }
+.hero-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 18px; }
+.hstat { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 14px; text-decoration: none; color: #fff;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12); }
+.hstat:hover { background: rgba(255, 255, 255, 0.14); }
+.hstat b { font-family: var(--font-display); font-size: 1.7rem; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.hstat span { font-size: 0.76rem; color: rgba(255, 255, 255, 0.78); line-height: 1.25; }
+
+.home-card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+.home-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 16px 18px 8px; }
+.home-card-head h3 { font-size: 1.05rem; }
+.see-all { font-size: 0.85rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.topic-list { list-style: none; margin: 0; padding: 0 0 6px; }
+.topic-list a { display: grid; grid-template-columns: 1fr auto auto auto; gap: 10px; align-items: center; padding: 13px 18px; min-height: 50px;
+  color: var(--fg); text-decoration: none; border-top: 1px solid var(--line); }
+.topic-list li:first-child a { border-top: 0; }
+.topic-list a:hover, .topic-list a:active { background: var(--surface-2); }
+.topic-name { font-weight: 600; line-height: 1.3; }
+.topic-new { font-size: 0.72rem; font-weight: 700; color: var(--brand); background: var(--brand-soft); padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+.topic-count { min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 0.9rem;
+  padding: 3px 9px; border-radius: 99px; background: var(--surface-2); color: var(--fg); }
+.chev { color: var(--muted); font-size: 1.3rem; line-height: 1; }
+#home-hearings .mini-list { border: 0; border-radius: 0; }
+
+.home-label { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 6px 2px 10px; }
+.qgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; }
+.qlink { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px 8px; min-height: 104px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px; color: var(--fg); text-decoration: none;
+  font-size: 0.86rem; font-weight: 600; text-align: center; line-height: 1.2; -webkit-tap-highlight-color: transparent; }
+.qlink:hover { border-color: var(--brand); }
+.qlink:active { transform: scale(0.97); }
+.qlink-ico { width: 44px; height: 44px; border-radius: 14px; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; }
+.qlink-ico svg { width: 24px; height: 24px; }
+
+.press-mini { list-style: none; margin: 0; padding: 0 0 6px; }
+.press-mini a { display: flex; flex-direction: column; gap: 2px; padding: 12px 18px; border-top: 1px solid var(--line); color: var(--fg); text-decoration: none; }
+.press-mini li:first-child a { border-top: 0; }
+.press-src { font-size: 0.74rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.press-title { font-weight: 600; line-height: 1.35; }
+
+@media (max-width: 760px) {
+  #view-home { gap: 14px; }
+  .hero { padding: 20px 18px 18px; border-radius: 20px; }
+  .hero h2 { font-size: 1.55rem; }
+  .hstat { padding: 10px 10px; }
+  .hstat b { font-size: 1.45rem; }
+  .qgrid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .qlink { min-height: 96px; padding: 12px 4px; font-size: 0.8rem; }
+}

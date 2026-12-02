@@ -2247,6 +2247,29 @@ def api_push_test():
 # ------------------------------------------------- home, calendar, press APIs
 
 
+def session_status() -> dict:
+    """Where the Legislature is in its year: regular session runs from the first Monday in February
+    to the last Friday in May."""
+    today = datetime.now(CENTRAL).date()
+
+    def first_monday_feb(y):
+        d = datetime(y, 2, 1).date()
+        return d + timedelta(days=(7 - d.weekday()) % 7)
+
+    def last_friday_may(y):
+        d = datetime(y, 5, 31).date()
+        return d - timedelta(days=(d.weekday() - 4) % 7)
+
+    start, end = first_monday_feb(today.year), last_friday_may(today.year)
+    if today < start:
+        return {"phase": "before", "days": (start - today).days, "year": today.year, "start": start.isoformat()}
+    if today <= end:
+        return {"phase": "in", "day": (today - start).days + 1, "days_left": (end - today).days, "year": today.year,
+                "end": end.isoformat()}
+    nxt = first_monday_feb(today.year + 1)
+    return {"phase": "interim", "days": (nxt - today).days, "year": today.year + 1, "start": nxt.isoformat()}
+
+
 @app.get("/api/home")
 def api_home():
     s = want_session()
@@ -2285,7 +2308,22 @@ def api_home():
         logged = g["counts"]["meetings"]
     except Exception:  # noqa: BLE001 - the home screen never fails over the goals card
         goals_line, logged = "", 0
+    pri = get_priorities()
+    topic_rows = [p for p in pri if p["task_force"] == SESSION_GROUP and p["enabled"]] if fa else []
+    topics = []
+    with db() as c:
+        for p in topic_rows:
+            r = c.execute("""SELECT COUNT(DISTINCT m.bill) n, COUNT(DISTINCT CASE WHEN b.first_seen>=? THEN m.bill END) recent
+                             FROM matches m JOIN bills b ON b.session=m.session AND b.bill=m.bill
+                             LEFT JOIN reviews rv ON rv.session=m.session AND rv.bill=m.bill AND rv.priority_id=m.priority_id
+                             WHERE m.session=? AND m.priority_id=? AND COALESCE(rv.verdict,'')!='not_relevant'""",
+                          (week_ago, s, p["id"])).fetchone()
+            topics.append({"id": p["id"], "title": p["title"], "count": r["n"], "new": r["recent"]})
+        latest_press = [dict(r) for r in c.execute(
+            "SELECT url, source, title, published FROM press WHERE alerted!=2 OR first_seen>=? ORDER BY COALESCE(published, first_seen) DESC LIMIT 3",
+            (week_ago,))]
     return jsonify(new_bills=new_bills, to_review=to_review, meetings_this_week=meetings, press_new=press_new,
+                   topics=topics, latest_press=latest_press, session_status=session_status(),
                    tracked=tracked, updates=unseen_updates, your_hearings=mine, goals_line=goals_line,
                    meetings_logged=logged, goal_year=GOAL_YEAR, focus_total=focus_total, focus=bool(fa))
 

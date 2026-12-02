@@ -60,26 +60,50 @@
 <main class="wrap">
   <!-- Home: big buttons -->
   <section id="view-home" class="view" hidden>
-    <div class="home-hello"><h2 id="home-hello">OneVoice Tracker</h2><p class="hint" id="home-sub"></p></div>
-    <div class="tiles" id="tiles">
-      <a class="tile tile-main" href="#newbills"><span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h9l5 5v13H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 13l2.5 2.5L16 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b id="tile-bills-title">2027 Session Bills</b><span class="tile-sub" id="tile-bills">Our nine session topics</span></a>
-      <a class="tile" href="#calendar"><span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><b>Calendar</b><span class="tile-sub" id="tile-cal">Committee meetings and agendas</span></a>
-      <a class="tile" href="#find"><span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><b>Bill Search</b><span class="tile-sub">Search every bill’s full text</span></a>
-      <a class="tile" href="#press"><span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z M17 9h3v8a2 2 0 0 1-2 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7 9h7M7 13h7M7 16h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><b>Press Releases</b><span class="tile-sub" id="tile-press">Senate, House, Governor, agencies</span></a>
-      <a class="tile" href="#mine"><span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span><b>My Bills</b><span class="tile-sub" id="tile-mine">Bills with a Chamber position</span></a>
-      <a class="tile" href="#agenda"><span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 5h14M5 12h14M5 19h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><b>OneVoice Agenda</b><span class="tile-sub">The 21 state priorities</span></a>
-      <a class="tile" href="#directory"><span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V10M9.5 21V10M14.5 21V10M19 21V10M2.5 10L12 4l9.5 6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></span><b>Legislators</b><span class="tile-sub">Directory, their bills, our meetings</span></a>
-      <a class="tile" href="#scoreboard"><span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><b>Scoreboard</b><span class="tile-sub" id="tile-score">How the session is going</span></a>
-      <a class="tile" href="#goals"><span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg></span><b>2027 Goals</b><span class="tile-sub" id="tile-goals">Government Affairs scorecard</span></a>
-      <a class="tile" href="#meetings"><span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2.5 19c.6-3 2.8-5 5.5-5s4.9 2 5.5 5M13.5 14.3c.8-.2 1.6-.3 2.5-.3 2.7 0 4.9 2 5.5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><b>Meetings</b><span class="tile-sub" id="tile-meetings">Who we met and what we discussed</span></a>
-      <a class="tile" href="#report"><span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 8h8M8 12h8M8 16h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><b>Friday Report</b><span class="tile-sub">Bill Track sheet for Members</span></a>
-      <a class="tile" href="#settings"><span class="tile-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></span><b>Alerts &amp; Settings</b><span class="tile-sub">Email, notifications, status</span></a>
+    <div class="hero">
+      <p class="hero-date" id="home-date"></p>
+      <h2 id="home-hello">Welcome back</h2>
+      <p class="hero-status" id="home-status"></p>
+      <div class="hero-stats">
+        <a class="hstat" href="#newbills"><b id="hs-new">–</b><span>New this week</span></a>
+        <a class="hstat" href="#newbills"><b id="hs-review">–</b><span>To review</span></a>
+        <a class="hstat" href="#calendar"><b id="hs-hearings">–</b><span>Meetings this week</span></a>
+      </div>
     </div>
-    <div class="panel get-app" id="get-app" hidden></div>
-    <div class="home-block" id="home-hearings" hidden>
-      <h3>Your bills in committee</h3>
+
+    <section class="home-card topics-card">
+      <div class="home-card-head"><h3>2027 Session Bills</h3><a class="see-all" href="#newbills">See all <span aria-hidden="true">›</span></a></div>
+      <ol class="topic-list" id="home-topics"></ol>
+    </section>
+
+    <section class="home-card" id="home-hearings" hidden>
+      <div class="home-card-head"><h3>Our bills in committee</h3><a class="see-all" href="#calendar">Calendar <span aria-hidden="true">›</span></a></div>
       <ol class="mini-list" id="home-hearings-list"></ol>
-    </div>
+    </section>
+
+    <section class="home-section">
+      <h3 class="home-label">Everything else</h3>
+      <nav class="qgrid" aria-label="App sections">
+      <a class="qlink" href="#calendar"><span class="qlink-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span>Calendar</span></a>
+      <a class="qlink" href="#find"><span class="qlink-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span>Bill Search</span></a>
+      <a class="qlink" href="#press"><span class="qlink-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z M17 9h3v8a2 2 0 0 1-2 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7 9h7M7 13h7M7 16h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span>Press</span></a>
+      <a class="qlink" href="#directory"><span class="qlink-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V10M9.5 21V10M14.5 21V10M19 21V10M2.5 10L12 4l9.5 6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></span><span>Legislators</span></a>
+      <a class="qlink" href="#mine"><span class="qlink-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span><span>My Bills</span></a>
+      <a class="qlink" href="#meetings"><span class="qlink-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="8" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2.5 19c.6-3 2.8-5 5.5-5s4.9 2 5.5 5M13.5 14.3c.8-.2 1.6-.3 2.5-.3 2.7 0 4.9 2 5.5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span>Meetings</span></a>
+      <a class="qlink" href="#scoreboard"><span class="qlink-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span>Scoreboard</span></a>
+      <a class="qlink" href="#goals"><span class="qlink-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg></span><span>2027 Goals</span></a>
+      <a class="qlink" href="#report"><span class="qlink-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 8h8M8 12h8M8 16h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span>Friday Report</span></a>
+      <a class="qlink" href="#agenda"><span class="qlink-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 5h14M5 12h14M5 19h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span>Agenda</span></a>
+      <a class="qlink" href="#settings"><span class="qlink-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></span><span>Settings</span></a>
+      </nav>
+    </section>
+
+    <section class="home-card" id="home-press" hidden>
+      <div class="home-card-head"><h3>Latest press releases</h3><a class="see-all" href="#press">All <span aria-hidden="true">›</span></a></div>
+      <ol class="press-mini" id="home-press-list"></ol>
+    </section>
+
+    <div class="panel get-app" id="get-app" hidden></div>
   </section>
 
   <!-- Calendar -->
