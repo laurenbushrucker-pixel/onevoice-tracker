@@ -1768,9 +1768,24 @@ def healthz():
     return jsonify(ok=True)
 
 
+def asset_version() -> str:
+    """Changes whenever the app's look or code changes, so phones load the new files instead of old cached ones."""
+    parts = []
+    for name in ("style.css", "app.js", "index.html"):
+        try:
+            parts.append(str(int((ROOT / "static" / name).stat().st_mtime)))
+        except OSError:
+            parts.append("0")
+    return hashlib_hex("-".join(parts))[:10]
+
+
 @app.get("/")
 def index_page():
-    return send_from_directory(app.static_folder, "index.html")
+    v = asset_version()
+    html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    html = html.replace('href="/static/style.css"', f'href="/static/style.css?v={v}"').replace(
+        'src="/static/app.js"', f'src="/static/app.js?v={v}"')
+    return Response(html, mimetype="text/html", headers={"Cache-Control": "no-cache"})
 
 
 def with_legislature(code: str, name: str) -> str:
