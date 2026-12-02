@@ -159,6 +159,9 @@ CREATE TABLE IF NOT EXISTS legislators (
   key TEXT PRIMARY KEY, chamber TEXT, slug TEXT, first TEXT, last TEXT, name TEXT, district INTEGER, party TEXT, photo TEXT,
   email TEXT, contact_url TEXT, phone TEXT, office TEXT, assistant TEXT, hometown TEXT, term_limited TEXT, leadership TEXT,
   page_url TEXT, committees TEXT DEFAULT '[]', counties TEXT DEFAULT '[]', cities TEXT DEFAULT '[]', zips TEXT DEFAULT '[]', updated_at TEXT);
+CREATE TABLE IF NOT EXISTS favorites (
+  person TEXT NOT NULL, session TEXT NOT NULL, bill TEXT NOT NULL, added_at TEXT NOT NULL,
+  PRIMARY KEY (person, session, bill));
 CREATE TABLE IF NOT EXISTS goal_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, date TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL, updated_at TEXT);
@@ -676,8 +679,9 @@ def record_updates(session: str, bill: str, new_actions: list[ok.Action]) -> Non
 
 def refresh_tracked(session: str | None = None, progress=None) -> int:
     with db() as c:
-        q = "SELECT session, bill FROM tracked" + (" WHERE session=?" if session else "")
-        rows = c.execute(q, (session,) if session else ()).fetchall()
+        q = ("SELECT session, bill FROM tracked" + (" WHERE session=?" if session else "") +
+             " UNION SELECT DISTINCT session, bill FROM favorites" + (" WHERE session=?" if session else ""))
+        rows = c.execute(q, (session, session) if session else ()).fetchall()
     for i, r in enumerate(rows, 1):
         if progress:
             progress(i, len(rows), ok.display_bill(r["bill"]))
@@ -1400,11 +1404,13 @@ def export_backup() -> dict:
         tracked = [dict(r) for r in c.execute("SELECT * FROM tracked ORDER BY session, bill")]
         reviews = [dict(r) for r in c.execute("SELECT * FROM reviews ORDER BY session, bill, priority_id")]
         goal_log = [dict(r) for r in c.execute("SELECT kind, date, data, created_at, updated_at FROM goal_log ORDER BY id")]
+        favorites = [dict(r) for r in c.execute("SELECT * FROM favorites ORDER BY person, session, bill")]
         goal_meta = {r["key"]: json.loads(r["value"]) for r in c.execute(
             "SELECT key, value FROM meta WHERE key LIKE 'goal_%'")}
     st = settings()
     return {"app": "OneVoice Tracker", "format": 1, "exported_at": now_iso(),
             "tracked": tracked, "reviews": reviews, "priorities": get_priorities(), "goal_log": goal_log, "goal_meta": goal_meta,
+            "favorites": favorites,
             "settings": {k: st[k] for k in ("recipients", "alerts_enabled", "app_url", "checkin_enabled",
                                              "checkin_backup", "movement_enabled", "movement_categories",
                                              "hearing_email", "press_email", "redline_email", "report_enabled",
@@ -1423,6 +1429,9 @@ def restore_backup(data: dict) -> dict:
         if data.get("goal_log") and not c.execute("SELECT 1 FROM goal_log LIMIT 1").fetchone():
             c.executemany("INSERT INTO goal_log(kind,date,data,created_at,updated_at) VALUES(?,?,?,?,?)",
                           [(g["kind"], g["date"], g["data"], g["created_at"], g.get("updated_at")) for g in data["goal_log"]])
+        for f in data.get("favorites") or []:
+            c.execute("INSERT OR IGNORE INTO favorites(person,session,bill,added_at) VALUES(?,?,?,?)",
+                      (f["person"], f["session"], f["bill"], f.get("added_at") or now_iso()))
         for k, v in (data.get("goal_meta") or {}).items():
             if k.startswith("goal_"):
                 c.execute("INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)", (k, json.dumps(v)))
@@ -1804,47 +1813,86 @@ def fetch_tracked_details(session: str, bills: list[str]) -> None:
         pass
 
 
-@app.post("/api/tracked/bulk")
-def api_track_bulk():
-    """Add one or many bills to a track at once: "HB 1234, SB 56 hb2001"."""
+# ---------------------------------------------------------------- favorites
+# Each person's own starred bills. People are told apart by the first name they type the first
+# time they star a bill (kept in a cookie on that phone or computer), so the same name on
+# another device shows the same favorites. Everyone already shares the team password.
+
+
+def want_person() -> str:
+    raw = (request.headers.get("X-OVT-Person") or request.cookies.get("ovt_me") or "").strip()
+    try:
+        from urllib.parse import unquote
+        raw = unquote(raw)
+    except Exception:  # noqa: BLE001
+        pass
+    name = re.sub(r"\s+", " ", raw)[:60].strip()
+    if not name:
+        abort(400, "Tell the tracker your first name so it can keep your favorites.")
+    return name.lower()
+
+
+@app.get("/api/favorites")
+def api_favorites():
+    s = want_session()
+    person = want_person()
+    with db() as c:
+        rows = c.execute("""SELECT b.*, f.added_at AS favorited_at, t.position AS tracked_position, t.reason AS position_reason,
+                                   su.summary, su.model AS summary_model
+                            FROM favorites f LEFT JOIN bills b ON b.session=f.session AND b.bill=f.bill
+                            LEFT JOIN tracked t ON t.session=f.session AND t.bill=f.bill
+                            LEFT JOIN summaries su ON su.session=f.session AND su.bill=f.bill
+                            WHERE f.person=? AND f.session=? ORDER BY COALESCE(b.last_action_date,'') DESC, f.added_at DESC""",
+                         (person, s)).fetchall()
+        upcoming = [dict(r) for r in c.execute(
+            "SELECT key, chamber, committee, start, time_text, location, bills FROM meetings WHERE start>=? ORDER BY start",
+            (datetime.now(CENTRAL).replace(tzinfo=None).isoformat(),))]
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["session"], d["bill"] = s, d.get("bill") or ""
+        if not d["bill"]:
+            continue
+        d = bill_row(d) if d.get("title") is not None else {**d, "display": ok.display_bill(d["bill"]), "url": ok.bill_url(d["bill"], s),
+                                                            "stage_label": "", "subjects": []}
+        d["progress"] = bill_progress(s, d["bill"])
+        d["hearing"] = next(({"committee": m["committee"], "chamber": m["chamber"], "start": m["start"], "time_text": m["time_text"],
+                              "location": m["location"]} for m in upcoming if d["bill"] in json.loads(m["bills"] or "[]")), None)
+        out.append(d)
+    return jsonify(person=person, bills=with_agenda(s, out))
+
+
+@app.get("/api/favorites/ids")
+def api_favorite_ids():
+    s = want_session()
+    try:
+        person = want_person()
+    except Exception:  # noqa: BLE001 - no name yet: no favorites
+        return jsonify(ids=[])
+    with db() as c:
+        return jsonify(ids=[r["bill"] for r in c.execute("SELECT bill FROM favorites WHERE person=? AND session=?", (person, s))])
+
+
+@app.post("/api/favorites")
+def api_favorite_add():
     body = request.get_json(force=True) or {}
     s = (body.get("session") or DEFAULT_SESSION).upper()
-    raw = str(body.get("bills") or "")[:5000]
-    track = str(body.get("track") or "").strip()[:100]
-    position = body.get("position") if body.get("position") in POSITIONS else None
-    bills = so.bills_in(raw.upper())
-    for tok in re.split(r"[,;\n]+", raw):  # also "hb1234", "SB-5"
-        b = ok.normalize_bill(tok.replace("-", " ")) if tok.strip() else None
-        if b and b not in bills:
-            bills.append(b)
-    if not bills:
-        abort(400, "Type at least one bill number, like HB 1234 or SB 56.")
-    if len(bills) > 200:
-        abort(400, "That's more than 200 bills at once. Add them in smaller groups.")
-    added, moved = [], []
+    bill = want_bill(body.get("bill") or "")
+    person = want_person()
     with db() as c:
-        for b in bills:
-            row = c.execute("SELECT track FROM tracked WHERE session=? AND bill=?", (s, b)).fetchone()
-            if row:
-                sets, args = [], []
-                if track:
-                    sets.append("track=?"); args.append(track)
-                if position:
-                    sets.append("position=?"); args.append(position)
-                if sets:
-                    c.execute(f"UPDATE tracked SET {', '.join(sets)} WHERE session=? AND bill=?", args + [s, b])
-                moved.append(b)
-            else:
-                c.execute("INSERT INTO tracked(session,bill,position,priority,track,added_at) VALUES(?,?,?,?,?,?)",
-                          (s, b, position or "monitor", "medium", track, now_iso()))
-                t_, n_ = ok.split_bill(b)
-                c.execute("INSERT OR IGNORE INTO bills(session,bill,bill_type,bill_num,first_seen) VALUES(?,?,?,?,?)",
-                          (s, b, t_, n_, now_iso()))
-                added.append(b)
-    if added:
-        threading.Thread(target=fetch_tracked_details, args=(s, added), daemon=True).start()
-    log_event("track_bulk", True, track=track, added=len(added), updated=len(moved))
-    return jsonify(added=[ok.display_bill(b) for b in added], updated=[ok.display_bill(b) for b in moved], track=track)
+        c.execute("INSERT OR IGNORE INTO favorites(person,session,bill,added_at) VALUES(?,?,?,?)", (person, s, bill, now_iso()))
+        known = c.execute("SELECT title FROM bills WHERE session=? AND bill=?", (s, bill)).fetchone()
+    if not known or not known["title"]:
+        threading.Thread(target=fetch_tracked_details, args=(s, [bill]), daemon=True).start()
+    return jsonify(ok=True)
+
+
+@app.delete("/api/favorites/<session>/<bill>")
+def api_favorite_remove(session, bill):
+    person = want_person()
+    with db() as c:
+        c.execute("DELETE FROM favorites WHERE person=? AND session=? AND bill=?", (person, session.upper(), want_bill(bill)))
+    return jsonify(ok=True)
 
 
 @app.get("/api/config")
