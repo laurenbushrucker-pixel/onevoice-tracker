@@ -49,7 +49,7 @@ CHECKIN_HOUR = int(os.environ.get("BILLTRACKER_CHECKIN_HOUR", "7"))  # daily che
 BACKUPS_KEPT = 14
 STARTED_AT = datetime.now(timezone.utc)
 FTS_TABLE = True  # set False at startup when SQLite lacks FTS5
-CALENDAR_MINUTES = float(os.environ.get("BILLTRACKER_CALENDAR_MINUTES", "20"))  # meeting notices and agendas
+CALENDAR_MINUTES = float(os.environ.get("BILLTRACKER_CALENDAR_MINUTES", "10"))  # meeting notices and agendas
 PRESS_MINUTES = float(os.environ.get("BILLTRACKER_PRESS_MINUTES", "5"))  # press releases
 INDEX_HOURS = float(os.environ.get("BILLTRACKER_INDEX_HOURS", "6"))  # full index rebuild, the safety net; 0 = off
 # How often to look for newly filed bills. Speed is the point, so the default is every 10 minutes.
@@ -1016,6 +1016,8 @@ def fast_lane() -> None:
                     run_fast("filings", lambda s=s: check_filings(s))
             if _due("press", PRESS_MINUTES / 60):
                 run_fast("press", refresh_press)
+            if _due("calendar", CALENDAR_MINUTES / 60):
+                run_fast("calendar", refresh_calendar)
         except Exception as e:  # noqa: BLE001
             print("fast lane:", e, flush=True)
         time.sleep(30)
@@ -1031,9 +1033,7 @@ def scheduler() -> None:
             print("housekeeping:", e, flush=True)
         try:
             if True:  # new filings and press releases run in fast_lane(), never behind these
-                if _due("calendar", CALENDAR_MINUTES / 60):
-                    start_job("calendar", None, refresh_calendar)
-                elif _due("last_auto_refresh", REFRESH_HOURS):
+                if _due("last_auto_refresh", REFRESH_HOURS):
                     if start_job("refresh", None, lambda p: refresh_tracked(None, p)):
                         meta_set("last_auto_refresh", now_iso())
                 elif _due("legislators", 24 * 7):
@@ -1074,7 +1074,7 @@ def vapid() -> tuple[str, str]:
     return keys["private"], keys["public"]
 
 
-PUSH_KINDS = {"newbill": "New OneVoice bills", "moved": "Tracked bill moves", "hearing": "Tracked bill on a committee agenda",
+PUSH_KINDS = {"meeting": "New or canceled committee meetings", "newbill": "New OneVoice bills", "moved": "Tracked bill moves", "hearing": "Tracked bill on a committee agenda",
               "press": "Press releases about your bills", "changed": "Tracked bill rewritten (what changed)"}
 
 
@@ -1123,6 +1123,8 @@ def send_push(kind: str, title: str, body: str, url: str = "/", tag: str = "") -
 def refresh_calendar(progress=None) -> dict:
     """Read upcoming committee meetings for both chambers, their agendas, and the bills on them."""
     found, errors, now = 0, [], now_iso()
+    first_run = not meta_get("calendar")  # don't announce every meeting already posted when the tracker starts
+    announce: list[dict] = []
     for chamber in so.CHAMBERS:
         try:
             meetings = so.upcoming_meetings(chamber)
@@ -1143,6 +1145,13 @@ def refresh_calendar(progress=None) -> dict:
                          time_text=excluded.time_text, page_url=excluded.page_url, updated_at=excluded.updated_at""",
                     (m["key"], chamber, m["harmony_id"], m["title"], m["committee"], m["location"], m["status"],
                      m["start"], m["time_text"], m["page_url"], now, now))
+            future = bool(m["start"]) and m["start"] >= datetime.now(CENTRAL).replace(tzinfo=None).isoformat()
+            cancelled_now = bool(re.search(r"cancel", f"{m['status']} {m['title']}", re.I))
+            if not first_run and future:
+                if not prev and not cancelled_now:
+                    announce.append({**m, "kind": "new"})
+                elif prev and cancelled_now and not re.search(r"cancel", f"{prev['status']} {prev['title']}", re.I):
+                    announce.append({**m, "kind": "cancelled"})
             stale = not prev or prev["title"] != m["title"] or not prev["agenda_url"] or not prev["details_at"] or \
                 datetime.now(timezone.utc) - datetime.fromisoformat(prev["details_at"]) > timedelta(hours=2)
             if not stale:
@@ -1173,11 +1182,34 @@ def refresh_calendar(progress=None) -> dict:
                 meta_set("deadlines_at", now_iso())
         except Exception as e:  # noqa: BLE001
             errors.append(f"deadlines: {e}")
+    announce_meetings(announce)
     alerts = send_hearing_alerts()
     ok_ = len(errors) < 2
     meta_set("calendar", {"at": now_iso(), "meetings": found, "errors": errors[:5]})
     log_event("calendar", ok_, "; ".join(errors[:2]), meetings=found, alerts=alerts)
     return {"meetings": found, "hearing_alerts": alerts, "errors": len(errors)}
+
+
+def announce_meetings(items: list[dict]) -> None:
+    """Phone notification when a committee meeting is posted or canceled (a summary when many arrive at once)."""
+    if not items:
+        return
+    def when(m):
+        try:
+            return datetime.fromisoformat(m["start"]).strftime("%a, %b %-d at %-I:%M %p")
+        except (TypeError, ValueError):
+            return m.get("time_text") or ""
+    new = [m for m in items if m["kind"] == "new"]
+    for m in [m for m in items if m["kind"] == "cancelled"]:
+        send_push("meeting", f"Canceled: {m['chamber']} {m['committee']}", when(m), "/#calendar", tag=f"meeting-{m['key']}")
+    if len(new) > 4:
+        names = ", ".join(f"{m['chamber']} {m['committee']}" for m in new[:3])
+        send_push("meeting", f"{len(new)} new committee meetings posted", f"{names} and more", "/#calendar", tag="meetings-batch")
+    else:
+        for m in new:
+            send_push("meeting", f"New meeting: {m['chamber']} {m['committee']}",
+                      f"{when(m)}{' · ' + m['location'] if m.get('location') else ''}", "/#calendar", tag=f"meeting-{m['key']}")
+    log_event("meeting_push", True, new=len(new), cancelled=len(items) - len(new))
 
 
 def watched_bills(session: str) -> dict[str, str]:
@@ -2586,7 +2618,7 @@ def api_press_list_sources():
 
 @app.post("/api/calendar/refresh")
 def api_calendar_refresh():
-    if not start_job("calendar", None, refresh_calendar):
+    if not start_job("calendar", None, lambda p: run_fast("calendar", lambda: refresh_calendar(p)) or {"skipped": "already checking"}):
         return jsonify(error=BUSY), 409
     return jsonify(ok=True)
 
