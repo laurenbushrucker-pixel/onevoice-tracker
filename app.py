@@ -50,11 +50,11 @@ BACKUPS_KEPT = 14
 STARTED_AT = datetime.now(timezone.utc)
 FTS_TABLE = True  # set False at startup when SQLite lacks FTS5
 CALENDAR_MINUTES = float(os.environ.get("BILLTRACKER_CALENDAR_MINUTES", "20"))  # meeting notices and agendas
-PRESS_MINUTES = float(os.environ.get("BILLTRACKER_PRESS_MINUTES", "15"))  # press releases
+PRESS_MINUTES = float(os.environ.get("BILLTRACKER_PRESS_MINUTES", "5"))  # press releases
 INDEX_HOURS = float(os.environ.get("BILLTRACKER_INDEX_HOURS", "6"))  # full index rebuild, the safety net; 0 = off
 # How often to look for newly filed bills. Speed is the point, so the default is every 10 minutes.
 FILINGS_MINUTES = float(os.environ.get("BILLTRACKER_FILINGS_MINUTES",
-                                       str(float(os.environ.get("BILLTRACKER_FILINGS_HOURS", "0")) * 60 or 10)))
+                                       str(float(os.environ.get("BILLTRACKER_FILINGS_HOURS", "0")) * 60 or 5)))
 FILINGS_HOURS = FILINGS_MINUTES / 60  # 0 = off
 NEW_BILL_DAYS = 7  # a bill seen for the first time within this many days can still trigger an alert
 TEXT_BATCH = int(os.environ.get("BILLTRACKER_TEXT_BATCH", "60"))  # bill texts downloaded per background run
@@ -985,6 +985,38 @@ def _due(key: str, hours: float) -> bool:
     return not at or datetime.now(timezone.utc) - datetime.fromisoformat(at) > timedelta(hours=hours)
 
 
+_fast_lock = threading.Lock()
+
+
+def run_fast(kind: str, fn) -> bool:
+    """Run a time-critical check unless the same kind of check is already running."""
+    if not _fast_lock.acquire(blocking=False):
+        return False
+    try:
+        fn()
+    except Exception as e:  # noqa: BLE001 - keep the lane alive; the problem watcher reports repeated failures
+        log_event(kind, False, str(e)[:300])
+    finally:
+        _fast_lock.release()
+    return True
+
+
+def fast_lane() -> None:
+    """New filings and press releases, checked every few minutes on their own thread, so slow
+    background jobs (index rebuilds, bill texts, the directory) never delay an alert."""
+    time.sleep(20)
+    while True:
+        try:
+            for s in ALERT_SESSIONS:
+                if _due(f"filings:{s}", FILINGS_HOURS):
+                    run_fast("filings", lambda s=s: check_filings(s))
+            if _due("press", PRESS_MINUTES / 60):
+                run_fast("press", refresh_press)
+        except Exception as e:  # noqa: BLE001
+            print("fast lane:", e, flush=True)
+        time.sleep(30)
+
+
 def scheduler() -> None:
     """Look for new filings, re-check tracked bills and rebuild the index on a timer."""
     while True:
@@ -994,15 +1026,9 @@ def scheduler() -> None:
         except Exception as e:  # noqa: BLE001 - keep the scheduler alive
             print("housekeeping:", e, flush=True)
         try:
-            for s in ALERT_SESSIONS:
-                if _due(f"filings:{s}", FILINGS_HOURS):
-                    start_job("filings", s, lambda p, s=s: check_filings(s, p))
-                    break
-            else:
+            if True:  # new filings and press releases run in fast_lane(), never behind these
                 if _due("calendar", CALENDAR_MINUTES / 60):
                     start_job("calendar", None, refresh_calendar)
-                elif _due("press", PRESS_MINUTES / 60):
-                    start_job("press", None, refresh_press)
                 elif _due("last_auto_refresh", REFRESH_HOURS):
                     if start_job("refresh", None, lambda p: refresh_tracked(None, p)):
                         meta_set("last_auto_refresh", now_iso())
@@ -1820,7 +1846,7 @@ def api_refresh():
 @app.post("/api/filings")
 def api_filings():
     s = want_session()
-    if not start_job("filings", s, lambda p: check_filings(s, p)):
+    if not start_job("filings", s, lambda p: run_fast("filings", lambda: check_filings(s, p)) or {"skipped": "already checking"}):
         return jsonify(error=BUSY), 409
     return jsonify(ok=True)
 
@@ -2430,7 +2456,7 @@ def api_calendar_refresh():
 
 @app.post("/api/press/refresh")
 def api_press_refresh():
-    if not start_job("press", None, refresh_press):
+    if not start_job("press", None, lambda p: run_fast("press", lambda: refresh_press(p)) or {"skipped": "already checking"}):
         return jsonify(error=BUSY), 409
     return jsonify(ok=True)
 
@@ -3889,6 +3915,7 @@ def main(argv: list[str]) -> None:
             print(s, check_filings(s, say))
         return
     threading.Thread(target=scheduler, daemon=True).start()
+    threading.Thread(target=fast_lane, daemon=True).start()
     host = os.environ.get("HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", "5000"))
     try:

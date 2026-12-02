@@ -448,7 +448,7 @@ function bindAppFeatures() {
     e.preventDefault();
     try {
       const r = await api("/api/press/sources", { method: "POST", body: { url: $("#src-url").value.trim(), name: $("#src-name").value.trim() } });
-      toast(`Added. Found ${r.found} recent release${r.found === 1 ? "" : "s"}; new ones will appear within 15 minutes.`);
+      toast(`Added. Found ${r.found} recent release${r.found === 1 ? "" : "s"}; new ones will appear within 5 minutes.`);
       $("#src-url").value = ""; $("#src-name").value = ""; loadSources();
     } catch (err) { toast(err.message, true); }
   });
@@ -1131,7 +1131,7 @@ function renderResults() {
   const filtered = q || ag || $("#find-subject").value || $("#find-chamber").value || $("#find-stage").value;
   $("#find-meta").textContent = results.length
     ? `Showing ${results.length.toLocaleString()} of ${total.toLocaleString()} ${filtered ? "matching bills" : "bills"} in the ${sessName}${p ? ` · ${isSession(p) ? p.title : `${shortLabel(p)}: ${p.title}`}` : ag === "any" ? " · matching the agenda" : ""}${filtered ? "" : ". Type above to narrow the list."}`
-    : noIndex ? "" : q ? `No bills in the ${sessName} match “${q}”.` : filtered ? "No bills match these filters." : `No bills have been filed in the ${sessName} yet. They appear here within 10 minutes of being filed.`;
+    : noIndex ? "" : q ? `No bills in the ${sessName} match “${q}”.` : filtered ? "No bills match these filters." : `No bills have been filed in the ${sessName} yet. They appear here within 5 minutes of being filed.`;
   const tracked = new Set(state.tracked.map((t) => t.bill));
   const closed = state.status && state.status.closed;
   $("#find-results").innerHTML = results.map((r) => `

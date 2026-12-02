@@ -79,7 +79,7 @@ Relevant is put on an agenda you get an email and a notification.
 
 ## Press releases
 
-Every 15 minutes (`BILLTRACKER_PRESS_MINUTES`) the tracker collects press
+Every 5 minutes (`BILLTRACKER_PRESS_MINUTES`) the tracker collects press
 releases from the Senate, House, Governor, Health Care Authority and Attorney
 General, and from any oklahoma.gov newsroom you add under Settings. Each
 release is tagged with the bills it mentions and the OneVoice priorities it
@@ -240,7 +240,7 @@ and bills left behind when the session ends are marked as such.
 
 ## How alerts work
 
-1. **Finding new filings, fast.** Every 10 minutes (`BILLTRACKER_FILINGS_MINUTES`). Oklahoma numbers bills in order (Senate bills from
+1. **Finding new filings, fast.** Every 5 minutes (`BILLTRACKER_FILINGS_MINUTES`, on its own thread so slow jobs never delay it). Oklahoma numbers bills in order (Senate bills from
    1, House bills from 1001 in a legislature's first year). The
    tracker tries the next unused numbers for every bill type (SB, HB, SJR, HJR,
    SCR, HCR, SR, HR) on oklegislature.gov. It also rebuilds the full index from
