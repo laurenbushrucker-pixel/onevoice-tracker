@@ -209,7 +209,19 @@ async function loadHome() {
   try { h = await api(`/api/home?session=${state.session}`); } catch { return; }
   const now = new Date(), hour = now.getHours();
   $("#home-date").textContent = now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
-  $("#home-hello").textContent = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  $("#home-hello").innerHTML = state.me
+    ? `${greet}, ${esc(niceName(state.me))} <button class="hero-who" type="button" id="hero-switch" aria-label="Not ${esc(niceName(state.me))}? Switch person">Not ${esc(niceName(state.me))}?</button>`
+    : esc(greet);
+  $("#who-pick").hidden = !!state.me;
+  $("#who-btns").innerHTML = TEAM.map((n) => `<button type="button" class="who-btn" data-who="${n}">${n}</button>`).join("") +
+    `<button type="button" class="who-btn other" data-who="">Someone else</button>`;
+  $("#who-btns").querySelectorAll("[data-who]").forEach((b) => b.addEventListener("click", async () => {
+    if (b.dataset.who) setMe(b.dataset.who); else if (!(await askName())) return;
+    await loadFavIds(); loadHome();
+  }));
+  const sw = $("#hero-switch");
+  if (sw) sw.addEventListener("click", async () => { if (await askName()) { await loadFavIds(); loadHome(); } });
   const st = h.session_status || {};
   $("#home-status").textContent = st.phase === "in"
     ? `Day ${st.day} of the ${st.year} session · ${st.days_left} day${st.days_left === 1 ? "" : "s"} to sine die`
@@ -1899,6 +1911,8 @@ async function loadFavIds() {
   if (!state.me) return;
   try { state.favs = new Set((await api(`/api/favorites/ids?session=${state.session}`)).ids); paintStars(); } catch { /* offline */ }
 }
+const TEAM = ["Katie", "Josh", "Lauren", "Tiyahna"];
+function niceName(n) { return String(n || "").trim().replace(/\b\w/g, (c) => c.toUpperCase()); }
 function setMe(name) {
   state.me = name;
   try { localStorage.setItem("ovt.me", name); } catch { /* storage blocked: the cookie still works */ }
@@ -1909,6 +1923,8 @@ function askName() {
     const d = $("#me-dialog");
     $("#me-name").value = state.me || "";
     d.hidden = false; $("#scrim").hidden = false;
+    $("#me-quick").innerHTML = TEAM.map((n) => `<button type="button" class="who-btn" data-quick="${n}">${n}</button>`).join("");
+    $("#me-quick").querySelectorAll("[data-quick]").forEach((b) => b.addEventListener("click", () => { setMe(b.dataset.quick); done(b.dataset.quick); }));
     setTimeout(() => $("#me-name").focus(), 50);
     const done = (val) => { d.hidden = true; if ($("#drawer").hidden) $("#scrim").hidden = true; resolve(val); };
     $("#me-dialog").onsubmit = (e) => { e.preventDefault(); const v = $("#me-name").value.trim(); if (v) { setMe(v); done(v); } };
@@ -1955,7 +1971,7 @@ function bindFavList(root) {
 }
 async function loadFavorites() {
   const box = $("#fav-list");
-  $("#fav-who").innerHTML = state.me ? `${esc(state.me)}’s favorites · <button class="linklike" type="button" id="fav-rename">not you?</button>` : "";
+  $("#fav-who").innerHTML = state.me ? `${esc(niceName(state.me))}’s favorites · <button class="linklike" type="button" id="fav-rename">not you?</button>` : "";
   if (!state.me) {
     box.innerHTML = `<li class="empty"><h2>Your favorite bills, one tap away</h2><p>Tap the ☆ star on any bill to add it here. The first time, the tracker asks your first name so your favorites follow you on your phone and computer.</p><a class="btn" href="#find">Find a bill</a></li>`;
     return;

@@ -65,6 +65,10 @@
       <p class="hero-date" id="home-date"></p>
       <h2 id="home-hello">Welcome back</h2>
       <p class="hero-status" id="home-status"></p>
+      <div class="who-pick" id="who-pick" hidden>
+        <p>Who’s using this phone?</p>
+        <div class="who-btns" id="who-btns"></div>
+      </div>
       <div class="hero-stats">
         <a class="hstat" href="#newbills"><b id="hs-new">–</b><span>New this week</span></a>
         <a class="hstat" href="#newbills"><b id="hs-review">–</b><span>To review</span></a>
@@ -480,7 +484,8 @@
 <form class="me-dialog" id="me-dialog" hidden role="dialog" aria-modal="true" aria-labelledby="me-title">
   <h2 id="me-title">What’s your first name?</h2>
   <p class="hint">Your favorites are saved under your name, so they follow you on your phone and computer. Only your team sees the tracker.</p>
-  <label class="stack" for="me-name">First name<input id="me-name" autocomplete="given-name" maxlength="60" required></label>
+  <div class="who-btns light" id="me-quick"></div>
+  <label class="stack" for="me-name">Or type your first name<input id="me-name" autocomplete="given-name" maxlength="60" required></label>
   <div class="row-end"><button class="btn btn-ghost" type="button" id="me-cancel">Cancel</button><button class="btn" type="submit">Save</button></div>
 </form>
 </body>

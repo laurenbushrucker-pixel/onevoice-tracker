@@ -736,3 +736,16 @@ ul.plain { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column
 .me-dialog h2 { font-size: 1.2rem; }
 .me-dialog .stack { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 0.85rem; color: var(--muted); }
 .me-dialog input { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 16px; color: var(--fg); background: var(--surface); }
+
+/* who's using this phone */
+.hero-who { display: inline-block; margin-left: 6px; padding: 2px 8px; border: 0; border-radius: 99px; background: rgba(255,255,255,0.1);
+  color: rgba(255,255,255,0.75); font: 600 0.72rem var(--font-body); vertical-align: middle; cursor: pointer; }
+.hero-who:hover { background: rgba(255,255,255,0.18); color: #fff; }
+.who-pick { margin-top: 14px; }
+.who-pick p { margin: 0 0 8px; font-weight: 600; font-size: 0.92rem; }
+.who-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.who-btn { min-height: 40px; padding: 8px 16px; border-radius: 99px; border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.1);
+  color: #fff; font: 700 0.95rem var(--font-body); cursor: pointer; }
+.who-btn:hover { background: rgba(255,255,255,0.2); }
+.who-btn.other { font-weight: 600; color: rgba(255,255,255,0.8); }
+.who-btns.light .who-btn { background: var(--brand-soft); color: var(--brand); border-color: transparent; }
