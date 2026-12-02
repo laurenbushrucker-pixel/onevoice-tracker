@@ -3190,7 +3190,7 @@ def build_ics(session: str, everything: bool) -> str:
         titles = {r["bill"]: r["title"] for r in c.execute("SELECT bill, title FROM bills WHERE session=?", (session,))}
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Tulsa Regional Chamber//OneVoice Tracker//EN", "CALSCALE:GREGORIAN",
-             "METHOD:PUBLISH", "X-WR-CALNAME:" + ("OneVoice: all committee meetings" if everything else "OneVoice hearings"),
+             "METHOD:PUBLISH", "X-WR-CALNAME:" + ("OneVoice: committee meetings" if everything else "OneVoice: meetings with our bills"),
              "X-WR-TIMEZONE:America/Chicago", "X-PUBLISHED-TTL:PT1H", "REFRESH-INTERVAL;VALUE=DURATION:PT1H"] + VTIMEZONE.split("\n")
     for m in meetings:
         if not m["start"]:
@@ -3204,7 +3204,7 @@ def build_ics(session: str, everything: bool) -> str:
         cancelled = bool(re.search(r"cancel", f"{m['status']} {m['title']}", re.I))
         summary = f"{m['chamber']} {m['committee']}"
         if mine:
-            summary += ": " + ", ".join(ok.display_bill(b) for b in mine[:6]) + (" +" if len(mine) > 6 else "")
+            summary = "★ " + summary + ": " + ", ".join(ok.display_bill(b) for b in mine[:6]) + (" +" if len(mine) > 6 else "")
         if cancelled:
             summary = "CANCELED: " + summary
         desc = []
@@ -3655,7 +3655,7 @@ def api_scoreboard():
 def ical_feed(token):
     if not hmac.compare_digest(token, ical_token()):
         abort(404)
-    body = build_ics(DEFAULT_SESSION, request.args.get("all") == "1")
+    body = build_ics(DEFAULT_SESSION, request.args.get("ours") != "1")  # every meeting unless ?ours=1
     return Response(body, mimetype="text/calendar", headers={"Cache-Control": "no-cache",
                                                              "Content-Disposition": "inline; filename=onevoice-hearings.ics"})
 
@@ -3664,7 +3664,7 @@ def ical_urls(new: bool = False) -> dict:
     base = (settings()["app_url"] or request.host_url).rstrip("/")
     tok = ical_token(new)
     url = f"{base}/cal/{tok}.ics"
-    return {"hearings": url, "all": url + "?all=1",
+    return {"hearings": url, "all": url, "ours": url + "?ours=1",
             "webcal": url.replace("https://", "webcal://").replace("http://", "webcal://")}
 
 

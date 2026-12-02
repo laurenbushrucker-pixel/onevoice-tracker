@@ -1730,7 +1730,7 @@ async function loadReport() {
 async function renderIcal(fresh) {
   const s = fresh || (state.settings && state.settings.ical);
   if (!s) return;
-  const url = $("#ical-all").checked ? s.all : s.hearings;
+  const url = $("#ical-all").checked ? (s.ours || s.hearings) : (s.all || s.hearings);
   $("#ical-url").value = url;
   $("#ical-open").href = url.replace(/^https?:\/\//, "webcal://");
 }
