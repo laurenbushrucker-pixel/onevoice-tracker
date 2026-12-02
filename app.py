@@ -201,8 +201,12 @@ def init_db() -> None:
             c.execute("ALTER TABLE updates ADD COLUMN category TEXT")
         if "checked_at" not in {r["name"] for r in c.execute("PRAGMA table_info(summaries)")}:
             c.execute("ALTER TABLE summaries ADD COLUMN checked_at TEXT")
+        if "min_hits" not in {r["name"] for r in c.execute("PRAGMA table_info(priorities)")}:
+            c.execute("ALTER TABLE priorities ADD COLUMN min_hits INTEGER")
         if not c.execute("SELECT 1 FROM priorities LIMIT 1").fetchone():
             seed_priorities(c)
+        else:
+            add_new_seed_priorities(c)
     saved = meta_get("settings") or {}
     if not meta_get("press_all_default"):  # the team asked for every press release by email; switch once
         if saved.get("press_email", "tracked") == "tracked":
@@ -257,13 +261,26 @@ def fts_query(text: str) -> str:
     return " AND ".join(terms)
 
 
+def add_new_seed_priorities(c: sqlite3.Connection) -> None:
+    """Add priorities that a newer version of agenda.json introduced (e.g. the 2027 session bills),
+    leaving every existing one, and its keyword edits, as it is."""
+    have = {r["id"] for r in c.execute("SELECT id FROM priorities")}
+    for i, p in enumerate(ov.load_seed()["priorities"]):
+        if p["id"] not in have:
+            c.execute(
+                "INSERT INTO priorities(id,task_force,number,title,summary,keywords,exclude,enabled,top,sort,min_hits) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (p["id"], p["task_force"], p["number"], p["title"], p.get("summary", ""), json.dumps(p.get("keywords", [])),
+                 json.dumps(p.get("exclude", [])), 1, int(bool(p.get("top"))), i - 1000, p.get("min_hits")))
+            c.execute("UPDATE bills SET matched_at=NULL")  # check every bill against the new topic
+
+
 def seed_priorities(c: sqlite3.Connection) -> None:
     c.execute("DELETE FROM priorities")
     for i, p in enumerate(ov.load_seed()["priorities"]):
         c.execute(
-            "INSERT INTO priorities(id,task_force,number,title,summary,keywords,exclude,enabled,top,sort) VALUES(?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO priorities(id,task_force,number,title,summary,keywords,exclude,enabled,top,sort,min_hits) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
             (p["id"], p["task_force"], p["number"], p["title"], p.get("summary", ""),
-             json.dumps(p.get("keywords", [])), json.dumps(p.get("exclude", [])), 1, int(bool(p.get("top"))), i),
+             json.dumps(p.get("keywords", [])), json.dumps(p.get("exclude", [])), 1, int(bool(p.get("top"))), i, p.get("min_hits")),
         )
 
 
@@ -291,6 +308,7 @@ def settings() -> dict:
         "hearing_email": s.get("hearing_email", True),
         "press_email": s.get("press_email", "all"),  # all | tracked | agenda | off
         "redline_email": s.get("redline_email", True),
+        "focus": s.get("focus", "session"),  # session (the 2027 session bills) | agenda (all 21 priorities)
         "report_enabled": s.get("report_enabled", True),
         "report_scope": s.get("report_scope", "onevoice"),  # onevoice | watched
         "report_recipients": s.get("report_recipients", []),
@@ -316,6 +334,25 @@ def get_priorities() -> list[dict]:
         d["top"] = bool(d["top"])
         out.append(d)
     return out
+
+
+SESSION_GROUP = "2027 Session Bills"
+
+
+def focus_ids() -> list[str] | None:
+    """Priority ids the home screen, OneVoice Bills list and new-bill emails follow: the session
+    bills when that group exists and the focus setting is "session"; None means every priority."""
+    if settings().get("focus", "session") != "session":
+        return None
+    ids = [p["id"] for p in get_priorities() if p["task_force"] == SESSION_GROUP and p["enabled"]]
+    return ids or None
+
+
+def focus_clause(alias: str = "m") -> tuple[str, list]:
+    ids = focus_ids()
+    if not ids:
+        return "", []
+    return f" AND {alias}.priority_id IN ({','.join('?' * len(ids))})", ids
 
 
 # ---------------------------------------------------------- agenda matching
@@ -477,6 +514,14 @@ def send_alerts(only: tuple[str, str] | None = None) -> dict:
                LEFT JOIN summaries s ON s.session=m.session AND s.bill=m.bill
                WHERE m.alert='pending' {extra} ORDER BY m.session, b.bill_type, b.bill_num""", args
         ).fetchall()
+    focus = focus_ids()
+    if focus:
+        off = [r for r in rows if r["priority_id"] not in focus]
+        with db() as c:
+            for r in off:  # agenda-only matches are still listed in the app, just not emailed
+                c.execute("UPDATE matches SET alert='skipped' WHERE alert='pending' AND session=? AND bill=? AND priority_id=?",
+                          (r["session"], r["bill"], r["priority_id"]))
+        rows = [r for r in rows if r["priority_id"] in focus]
     if not rows:
         return {"sent": 0}
     if not st["alerts_enabled"]:
@@ -878,8 +923,9 @@ def check_filings(session: str, progress=None) -> dict:
     created = match_session(session, fetch_text=True)
     with db() as c:
         pending = [r["bill"] for r in c.execute(
-            """SELECT DISTINCT m.bill FROM matches m JOIN bills b ON b.session=m.session AND b.bill=m.bill
-               WHERE m.session=? AND m.alert='pending' ORDER BY b.first_seen, b.bill_type, b.bill_num""", (session,))]
+            f"""SELECT DISTINCT m.bill FROM matches m JOIN bills b ON b.session=m.session AND b.bill=m.bill
+               WHERE m.session=? AND m.alert='pending'{focus_clause("m")[0]} ORDER BY b.first_seen, b.bill_type, b.bill_num""",
+            [session] + focus_clause("m")[1])]
     sent, error = 0, None
     for i, bill in enumerate(pending, 1):
         if progress:
@@ -2061,8 +2107,18 @@ def api_newbills():
     offset = max(int(request.args.get("offset", 0)), 0)
 
     m_where, m_args = ["m.session=b.session", "m.bill=b.bill"], []
-    if pid:
+    if pid == "agenda":
+        ids = [p["id"] for p in get_priorities() if p["task_force"] != SESSION_GROUP]
+        m_where.append(f"m.priority_id IN ({','.join('?' * len(ids))})"); m_args += ids
+    elif pid == "session":
+        ids = [p["id"] for p in get_priorities() if p["task_force"] == SESSION_GROUP] or ["-"]
+        m_where.append(f"m.priority_id IN ({','.join('?' * len(ids))})"); m_args += ids
+    elif pid:
         m_where.append("m.priority_id=?"); m_args.append(pid)
+    else:
+        fc, fa = focus_clause("m")
+        if fc:
+            m_where.append(fc[5:]); m_args += fa
     rv = {"todo": "rv.verdict IS NULL", "relevant": "rv.verdict='relevant'", "not_relevant": "rv.verdict='not_relevant'",
           "all": "1=1"}.get(review, "COALESCE(rv.verdict,'')!='not_relevant'")
     m_where.append(rv)
@@ -2197,13 +2253,17 @@ def api_home():
     week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
     now_local = datetime.now(CENTRAL).replace(tzinfo=None)
     monday = (now_local - timedelta(days=now_local.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    fc, fa = focus_clause("m")
     with db() as c:
-        new_bills = c.execute("""SELECT COUNT(DISTINCT m.bill) n FROM matches m JOIN bills b ON b.session=m.session AND b.bill=m.bill
+        new_bills = c.execute(f"""SELECT COUNT(DISTINCT m.bill) n FROM matches m JOIN bills b ON b.session=m.session AND b.bill=m.bill
                                  LEFT JOIN reviews rv ON rv.session=m.session AND rv.bill=m.bill AND rv.priority_id=m.priority_id
-                                 WHERE m.session=? AND b.first_seen>=? AND COALESCE(rv.verdict,'')!='not_relevant'""", (s, week_ago)).fetchone()["n"]
-        to_review = c.execute("""SELECT COUNT(DISTINCT m.bill) n FROM matches m LEFT JOIN reviews rv
+                                 WHERE m.session=? AND b.first_seen>=? AND COALESCE(rv.verdict,'')!='not_relevant'{fc}""", [s, week_ago] + fa).fetchone()["n"]
+        to_review = c.execute(f"""SELECT COUNT(DISTINCT m.bill) n FROM matches m LEFT JOIN reviews rv
                                  ON rv.session=m.session AND rv.bill=m.bill AND rv.priority_id=m.priority_id
-                                 WHERE m.session=? AND m.alert IN ('pending','sent') AND rv.verdict IS NULL""", (s,)).fetchone()["n"]
+                                 WHERE m.session=? AND m.alert IN ('pending','sent') AND rv.verdict IS NULL{fc}""", [s] + fa).fetchone()["n"]
+        focus_total = c.execute(f"""SELECT COUNT(DISTINCT m.bill) n FROM matches m LEFT JOIN reviews rv
+                                 ON rv.session=m.session AND rv.bill=m.bill AND rv.priority_id=m.priority_id
+                                 WHERE m.session=? AND COALESCE(rv.verdict,'')!='not_relevant'{fc}""", [s] + fa).fetchone()["n"]
         meetings = c.execute("SELECT COUNT(*) n FROM meetings WHERE start>=? AND start<?",
                              (monday.isoformat(), (monday + timedelta(days=7)).isoformat())).fetchone()["n"]
         press_new = c.execute("SELECT COUNT(*) n FROM press WHERE first_seen>=? AND alerted!=2", (week_ago,)).fetchone()["n"]
@@ -2227,7 +2287,7 @@ def api_home():
         goals_line, logged = "", 0
     return jsonify(new_bills=new_bills, to_review=to_review, meetings_this_week=meetings, press_new=press_new,
                    tracked=tracked, updates=unseen_updates, your_hearings=mine, goals_line=goals_line,
-                   meetings_logged=logged, goal_year=GOAL_YEAR)
+                   meetings_logged=logged, goal_year=GOAL_YEAR, focus_total=focus_total, focus=bool(fa))
 
 
 @app.get("/api/calendar")
@@ -2247,9 +2307,7 @@ def api_calendar():
                                            (start.isoformat(), end.isoformat()))]
         dls = [dict(r) for r in c.execute("SELECT date, label FROM deadlines WHERE date>=? AND date<? ORDER BY date",
                                           (start.date().isoformat(), end.date().isoformat()))]
-        matched = {r["bill"] for r in c.execute(
-            """SELECT DISTINCT m.bill FROM matches m LEFT JOIN reviews rv ON rv.session=m.session AND rv.bill=m.bill
-               AND rv.priority_id=m.priority_id WHERE m.session=? AND COALESCE(rv.verdict,'')!='not_relevant'""", (s,))}
+        matched = set(onevoice_bills(s))
         titles = {}
         allb = sorted({b for r in rows for b in json.loads(r["bills"] or "[]")})
         for i in range(0, len(allb), 500):
@@ -2599,6 +2657,8 @@ def api_settings_update():
         s["app_url"] = str(body["app_url"]).strip()[:300]
     if body.get("press_email") in ("all", "tracked", "agenda", "off"):
         s["press_email"] = body["press_email"]
+    if body.get("focus") in ("session", "agenda"):
+        s["focus"] = body["focus"]
     if body.get("report_scope") in ("onevoice", "watched"):
         s["report_scope"] = body["report_scope"]
     if "report_recipients" in body:
@@ -2750,9 +2810,10 @@ def onevoice_bills(session: str) -> dict[str, list[str]]:
     """{bill: [priority ids]} for agenda matches not marked Not relevant."""
     out: dict[str, list[str]] = {}
     with db() as c:
-        for r in c.execute("""SELECT m.bill, m.priority_id FROM matches m LEFT JOIN reviews rv ON rv.session=m.session
+        fc, fa = focus_clause("m")
+        for r in c.execute(f"""SELECT m.bill, m.priority_id FROM matches m LEFT JOIN reviews rv ON rv.session=m.session
                               AND rv.bill=m.bill AND rv.priority_id=m.priority_id
-                              WHERE m.session=? AND COALESCE(rv.verdict,'')!='not_relevant'""", (session,)):
+                              WHERE m.session=? AND COALESCE(rv.verdict,'')!='not_relevant'{fc}""", [session] + fa):
             out.setdefault(r["bill"], []).append(r["priority_id"])
     return out
 
@@ -2766,12 +2827,14 @@ def scoreboard(session: str) -> dict:
         tracked = {r["bill"]: dict(r) for r in c.execute("SELECT bill, position, reason FROM tracked WHERE session=?", (session,))}
         relevant = {r["bill"] for r in c.execute("SELECT DISTINCT bill FROM reviews WHERE session=? AND verdict='relevant'", (session,))}
     closed = ok.session_closed(session)
-    tf_order = list(dict.fromkeys(p["task_force"] for p in pri.values()))
+    group = lambda p: p["title"] if p["task_force"] == SESSION_GROUP else p["task_force"]  # noqa: E731
+    focus = focus_ids()
+    tf_order = list(dict.fromkeys(group(p) for p in pri.values() if not focus or p["id"] in focus))
     by_tf = {tf: set() for tf in tf_order}
     for b, ids in ovb.items():
         for i in ids:
-            if i in pri:
-                by_tf[pri[i]["task_force"]].add(b)
+            if i in pri and group(pri[i]) in by_tf:
+                by_tf[group(pri[i])].add(b)
     rank = {k: i for i, (k, _) in enumerate(ok.STAGES)}
     reached = [0] * len(ok.STAGES)
     for b in ovb:
@@ -2799,7 +2862,7 @@ def scoreboard(session: str) -> dict:
     supported = [b for b, t in tracked.items() if t["position"] == "support"]
     enacted_support = sum(1 for b in supported if (bills.get(b) or {}).get("stage") == "law")
     return {
-        "session": session, "session_name": session_name(session), "closed": closed,
+        "session": session, "session_name": session_name(session), "closed": closed, "focus": bool(focus),
         "kpis": {"onevoice": len(ovb), "relevant": len(relevant), "tracked": len(tracked),
                  "with_position": sum(1 for t in tracked.values() if t["position"] != "monitor"),
                  "enacted": sum(1 for b in ovb if (bills.get(b) or {}).get("stage") == "law"),
@@ -2953,7 +3016,7 @@ def report_rows(session: str, week: str | None, scope: str = "onevoice") -> tupl
     mon, nxt = week_bounds(week)
     pri = get_priorities()
     order = {p["id"]: i for i, p in enumerate(pri)}
-    tf = {p["id"]: p["task_force"] for p in pri}
+    tf = {p["id"]: (p["title"] if p["task_force"] == SESSION_GROUP else p["task_force"]) for p in pri}
     ovb = onevoice_bills(session)
     watch = watched_bills(session)
     with db() as c:

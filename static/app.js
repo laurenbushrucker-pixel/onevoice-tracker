@@ -115,12 +115,14 @@ function bindSummarize(root) {
   }));
 }
 function priorityById(id) { return state.config.agenda.find((p) => p.id === id); }
-function shortLabel(p) { return `${TF_SHORT[p.task_force] || p.task_force} ${p.number}`; }
+const SESSION_GROUP = "2027 Session Bills";
+const isSession = (p) => p && p.task_force === SESSION_GROUP;
+function shortLabel(p) { return isSession(p) ? p.title : `${TF_SHORT[p.task_force] || p.task_force} ${p.number}`; }
 function agendaTags(list) {
   if (!list || !list.length) return "";
   return `<div class="agenda-tags">${list.map((a) => {
     const p = priorityById(a.id);
-    return p ? `<span class="agenda-tag${a.review === "not_relevant" ? " dismissed" : ""}" title="${esc(p.task_force)} #${p.number}: ${esc(p.title)} (matched: ${esc(a.keywords.join(", "))})${a.review === "not_relevant" ? " (marked not relevant)" : ""}">${esc(shortLabel(p))}</span>` : "";
+    return p ? `<span class="agenda-tag${isSession(p) ? " session" : ""}${a.review === "not_relevant" ? " dismissed" : ""}" title="${esc(isSession(p) ? "2027 Session Bill" : p.task_force + " #" + p.number)}: ${esc(p.title)} (matched: ${esc(a.keywords.join(", "))})${a.review === "not_relevant" ? " (marked not relevant)" : ""}">${esc(shortLabel(p))}</span>` : "";
   }).join("")}</div>`;
 }
 
@@ -205,8 +207,10 @@ async function loadHome() {
   try { h = await api(`/api/home?session=${state.session}`); } catch { return; }
   const hour = new Date().getHours();
   $("#home-hello").textContent = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-  $("#home-sub").textContent = h.to_review ? `${h.to_review} new OneVoice bill${h.to_review === 1 ? "" : "s"} to review` : "You’re all caught up.";
-  $("#tile-bills").textContent = h.new_bills ? `${h.new_bills} new this week${h.to_review ? ` · ${h.to_review} to review` : ""}` : "Bills matching the agenda";
+  $("#home-sub").textContent = h.to_review ? `${h.to_review} new ${h.focus ? "session" : "OneVoice"} bill${h.to_review === 1 ? "" : "s"} to review` : "You’re all caught up.";
+  $("#tile-bills-title").textContent = h.focus ? "2027 Session Bills" : "OneVoice Bills";
+  $("#tile-bills").textContent = h.new_bills ? `${h.new_bills} new this week${h.to_review ? ` · ${h.to_review} to review` : ""}`
+    : h.focus ? (h.focus_total ? `${h.focus_total} bill${h.focus_total === 1 ? "" : "s"} on our nine topics` : "Our nine session topics") : "Bills matching the agenda";
   $("#tile-cal").textContent = h.meetings_this_week ? `${h.meetings_this_week} meeting${h.meetings_this_week === 1 ? "" : "s"} this week` : "Committee meetings and agendas";
   $("#tile-press").textContent = h.press_new ? `${h.press_new} new this week` : "Senate, House, Governor, agencies";
   $("#tile-mine").textContent = h.tracked ? `${h.tracked} tracked${h.updates ? ` · ${h.updates} update${h.updates === 1 ? "" : "s"}` : ""}` : "Bills with a Chamber position";
@@ -464,8 +468,20 @@ async function boot() {
 }
 
 function fillAgendaSelects() {
-  const opts = state.config.agenda.map((p) => `<option value="${p.id}">${esc(shortLabel(p))}: ${esc(p.title)}</option>`).join("");
-  $("#nb-priority").innerHTML = `<option value="">All agenda priorities</option>${opts}`;
+  const label = (p) => isSession(p) ? `2027 Session Bill: ${esc(p.title)}` : `${esc(shortLabel(p))}: ${esc(p.title)}`;
+  const opts = state.config.agenda.map((p) => `<option value="${p.id}">${label(p)}</option>`).join("");
+  const agendaOpts = state.config.agenda.filter((p) => !isSession(p)).map((p) => `<option value="${p.id}">${label(p)}</option>`).join("");
+  $("#nb-priority").innerHTML = `<option value="agenda">All 21 agenda priorities</option>${agendaOpts}`;
+  const topics = state.config.agenda.filter(isSession);
+  $("#nb-topics").innerHTML = `<button type="button" class="chip-btn" data-topic="session" aria-pressed="true">All topics</button>` +
+    topics.map((p) => `<button type="button" class="chip-btn" data-topic="${p.id}" aria-pressed="false">${esc(p.title)}</button>`).join("");
+  $("#nb-topics").querySelectorAll("[data-topic]").forEach((b) => b.addEventListener("click", () => {
+    state.nbTopic = b.dataset.topic;
+    $("#nb-topics").querySelectorAll("[data-topic]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    runNewBills(true);
+  }));
+  if (!topics.length) state.nbMode = "agenda";
+  syncNbMode();
   $("#find-agenda").innerHTML = `<option value="">All bills</option><option value="any">Matches any agenda item</option>${opts}`;
   $("#mine-agenda").innerHTML = `<option value="">Any agenda item</option><option value="any">Matches the agenda</option>${opts}`;
 }
@@ -501,6 +517,9 @@ function bindEvents() {
   $("#nb-form").addEventListener("submit", (e) => { e.preventDefault(); runNewBills(true); });
   ["#nb-priority", "#nb-review", "#nb-position"].forEach((s) => $(s).addEventListener("change", () => runNewBills(true)));
   $("#nb-more").addEventListener("click", () => runNewBills(false));
+  document.querySelectorAll("#nb-mode [data-nbmode]").forEach((b) => b.addEventListener("click", () => {
+    state.nbMode = b.dataset.nbmode; syncNbMode(); runNewBills(true);
+  }));
   ["#find-agenda", "#find-dismissed", "#find-subject", "#find-chamber", "#find-stage", "#find-sort"].forEach((s) => $(s).addEventListener("change", () => {
     if (location.hash.startsWith("#bills-")) history.replaceState(null, "", "#find");
     $("#find-back").hidden = true;
@@ -768,6 +787,7 @@ async function loadSettings() {
   const s = await api("/api/settings");
   state.settings = s;
   $("#s-enabled").checked = s.alerts_enabled;
+  $("#s-focus").value = s.focus || "session";
   if (document.activeElement !== $("#s-recipients")) $("#s-recipients").value = s.recipients.join("\n");
   if (document.activeElement !== $("#s-url")) $("#s-url").value = s.app_url || "";
   const sessions = s.alert_sessions.map((x) => x.name).join(", ");
@@ -850,6 +870,7 @@ async function saveSettings(e) {
   try {
     await api("/api/settings", { method: "PUT", body: {
       alerts_enabled: $("#s-enabled").checked,
+      focus: $("#s-focus").value,
       recipients: $("#s-recipients").value.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean),
       app_url: $("#s-url").value.trim(),
       checkin_enabled: $("#s-checkin").checked,
@@ -968,9 +989,19 @@ async function saveTracking(bill, fields) {
 }
 
 // ------------------------------------------------------------------ new bills
+function syncNbMode() {
+  const mode = state.nbMode || "session";
+  document.querySelectorAll("#nb-mode [data-nbmode]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.nbmode === mode)));
+  $("#nb-topics").hidden = mode !== "session";
+  $("#nb-priority").hidden = mode !== "agenda";
+  $("#nb-mode").hidden = !state.config.agenda.some(isSession);
+}
+function nbPriority() {
+  return (state.nbMode || "session") === "session" ? (state.nbTopic || "session") : ($("#nb-priority").value || "agenda");
+}
 async function runNewBills(reset) {
   if (reset) state.nb = { offset: 0, total: 0, results: [] };
-  const p = new URLSearchParams({ session: state.session, q: $("#nb-q").value.trim(), priority: $("#nb-priority").value,
+  const p = new URLSearchParams({ session: state.session, q: $("#nb-q").value.trim(), priority: nbPriority(),
     review: $("#nb-review").value, position: $("#nb-position").value, offset: state.nb.offset, limit: 30 });
   $("#nb-meta").textContent = "Loading…";
   try {
@@ -986,13 +1017,14 @@ function renderNewBills() {
   const { results, total } = state.nb;
   const q = $("#nb-q").value.trim();
   $("#nb-meta").textContent = results.length
-    ? `Showing ${results.length.toLocaleString()} of ${total.toLocaleString()} bills that match the agenda, newest first${q ? ` · containing “${q}”` : ""}`
+    ? `Showing ${results.length.toLocaleString()} of ${total.toLocaleString()} bills that match ${(state.nbMode || "session") === "session" ? (state.nbTopic && state.nbTopic !== "session" ? `“${priorityById(state.nbTopic).title}”` : "our 2027 session topics") : "the OneVoice agenda"}, newest first${q ? ` · containing “${q}”` : ""}`
     : "";
   $("#nb-empty").hidden = results.length > 0;
-  if (!results.length && q) { $("#nb-empty").hidden = true; $("#nb-meta").textContent = `No agenda bills contain “${q}”. Try Find bills to search every bill.`; }
-  const pid = $("#nb-priority").value;
+  if (!results.length && q) { $("#nb-empty").hidden = true; $("#nb-meta").textContent = `No bills here contain “${q}”. Try Bill Search to search every bill.`; }
+  const pid = nbPriority();
+  const keep = (a) => pid === "session" ? isSession(priorityById(a.id)) : pid === "agenda" ? !isSession(priorityById(a.id)) : a.id === pid;
   $("#nb-list").innerHTML = results.map((r) => {
-    const ags = (r.agenda || []).filter((a) => !pid || a.id === pid);
+    const ags = (r.agenda || []).filter(keep);
     return `
     <li class="nb-card">
       <div class="nb-head">
@@ -1003,7 +1035,7 @@ function renderNewBills() {
       </div>
       <div class="nb-areas">${ags.map((a) => {
         const p = priorityById(a.id);
-        return p ? `<div class="nb-area"><span><b>${esc(shortLabel(p))}</b> · ${esc(p.title)}</span>${reviewButtons(r.bill, a.id, a.review)}</div>` : "";
+        return p ? `<div class="nb-area"><span>${isSession(p) ? `<b>${esc(p.title)}</b>` : `<b>${esc(shortLabel(p))}</b> · ${esc(p.title)}`}</span>${reviewButtons(r.bill, a.id, a.review)}</div>` : "";
       }).join("")}</div>
       ${summaryCell(r)}
       ${snippetHtml(r.snippet)}
@@ -1077,7 +1109,7 @@ function renderResults() {
   const sessName = ($("#session").selectedOptions[0] || {}).textContent || "this session";
   const filtered = q || ag || $("#find-subject").value || $("#find-chamber").value || $("#find-stage").value;
   $("#find-meta").textContent = results.length
-    ? `Showing ${results.length.toLocaleString()} of ${total.toLocaleString()} ${filtered ? "matching bills" : "bills"} in the ${sessName}${p ? ` · ${shortLabel(p)}: ${p.title}` : ag === "any" ? " · matching the agenda" : ""}${filtered ? "" : ". Type above to narrow the list."}`
+    ? `Showing ${results.length.toLocaleString()} of ${total.toLocaleString()} ${filtered ? "matching bills" : "bills"} in the ${sessName}${p ? ` · ${isSession(p) ? p.title : `${shortLabel(p)}: ${p.title}`}` : ag === "any" ? " · matching the agenda" : ""}${filtered ? "" : ". Type above to narrow the list."}`
     : noIndex ? "" : q ? `No bills in the ${sessName} match “${q}”.` : filtered ? "No bills match these filters." : `No bills have been filed in the ${sessName} yet. They appear here within 10 minutes of being filed.`;
   const tracked = new Set(state.tracked.map((t) => t.bill));
   const closed = state.status && state.status.closed;
@@ -1365,7 +1397,7 @@ async function loadScoreboard() {
   $("#sb-sub").textContent = d.closed ? "Final results for the session." : "Updates as bills move. Positions come from your tracking list.";
   const kpi = (v, label, sub, href) => `<a class="kpi" href="${href}"><b>${v}</b><span>${esc(label)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}</a>`;
   $("#sb-kpis").innerHTML = [
-    kpi(k.onevoice.toLocaleString(), "OneVoice bills filed", "match the agenda", "#newbills"),
+    kpi(k.onevoice.toLocaleString(), d.focus ? "Session bills filed" : "OneVoice bills filed", d.focus ? "match our 2027 topics" : "match the agenda", "#newbills"),
     kpi(k.relevant.toLocaleString(), "Marked Relevant", "by your team", "#newbills"),
     kpi(k.tracked.toLocaleString(), "Tracked", `${k.with_position} with a position other than Monitor`, "#mine"),
     kpi(k.enacted.toLocaleString(), "OneVoice bills enacted", "signed into law", "#scoreboard"),
@@ -1381,7 +1413,7 @@ async function loadScoreboard() {
     return n ? `<span class="seg-${p}" style="flex:${n}" tabindex="0" data-tip="${esc(`<b>${cap(p)}</b><br>${n} bill${n === 1 ? "" : "s"} (${Math.round((100 * n) / posTotal)}%)`)}"></span>` : ""; }).join("")}</div>` : `<p class="hint">Choose a position on tracked bills and it shows up here.</p>`;
   const card = (title, sub, chart, table) => `<figure class="chart-card"><figcaption><b>${esc(title)}</b><span class="hint">${esc(sub)}</span></figcaption>${sbTables ? table : chart}</figure>`;
   $("#sb-charts").innerHTML = [
-    card("OneVoice bills by task force", "Bills matching each task force’s priorities (a bill can match more than one)", barChart(tf),
+    card(d.focus ? "Bills by 2027 session topic" : "OneVoice bills by task force", d.focus ? "Bills matching each topic (a bill can match more than one)" : "Bills matching each task force’s priorities (a bill can match more than one)", barChart(tf),
       dataTable(["Task force", "Bills"], tf.map((r) => [r.label, r.value]))),
     card("How far OneVoice bills got", "Bills that reached each step (share of all OneVoice bills)", barChart(funnel, { total: k.onevoice }),
       dataTable(["Step reached", "Bills", "Share"], funnel.map((r) => [r.label, r.value, `${Math.round((100 * r.value) / Math.max(1, k.onevoice))}%`]))),

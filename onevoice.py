@@ -83,7 +83,7 @@ def match_bill(title: str, subjects: list[str], priorities: list[dict], text: st
                 counts[k.strip()] = len(found)
                 spans.update(found)
         body_total = _distinct_mentions(spans)  # "Indian tribe" and "tribe*" in the same place count once
-        if not in_title and body_total < min_hits:
+        if not in_title and body_total < (p.get("min_hits") or min_hits):
             continue
         evidence = [f"{k} (title)" for k in in_title]
         evidence += [f"{k} (bill text, {n}x)" for k, n in sorted(counts.items(), key=lambda kv: -kv[1])
@@ -148,12 +148,22 @@ def send_email(to: list[str], subject: str, text: str, html_body: str,
         server.quit()
 
 
+def phead(p: dict) -> str:
+    """'2027 Session Bill' for the session topics, 'Economic Development #2' for agenda items."""
+    return "2027 Session Bill" if p["task_force"] == "2027 Session Bills" else f"{p['task_force']} #{p['number']}"
+
+
+def plabel(p: dict) -> str:
+    return f"{phead(p)}: {p['title']}"
+
+
 def policy_areas(item: dict) -> list[str]:
     """Distinct task-force names (the agenda's policy areas) a bill matches, in agenda order."""
     out: list[str] = []
     for p in item["priorities"]:
-        if p["task_force"] not in out:
-            out.append(p["task_force"])
+        name = p["title"] if p["task_force"] == "2027 Session Bills" else p["task_force"]
+        if name not in out:
+            out.append(name)
     return out
 
 
@@ -201,7 +211,7 @@ def render_alert(item: dict, app_url: str, session_name: str) -> tuple[str, str,
     source = ("AI summary" if model.startswith("claude") else
               "Official staff summary" if model == "official" else
               "From the bill's official description" if model == "caption" else "Summary")
-    matches = [f"{p['task_force']} #{p['number']}: {p['title']}" for p in item["priorities"]]
+    matches = [plabel(p) for p in item["priorities"]]
 
     lines = [
         f"A new bill matching the OneVoice {area_text} agenda was filed in the {session_name}.",
@@ -209,7 +219,7 @@ def render_alert(item: dict, app_url: str, session_name: str) -> tuple[str, str,
         f"Bill number: {item['display']}",
         f"Author: {author}",
         "Subject area: " + ("; ".join(matches) if matches else area_text),
-        *[f"  {p['task_force']} #{p['number']}: Relevant {p['review_links']['relevant']} | Not relevant {p['review_links']['not_relevant']}"
+        *[f"  {plabel(p)}: Relevant {p['review_links']['relevant']} | Not relevant {p['review_links']['not_relevant']}"
           for p in item["priorities"] if p.get("review_links")],
         "",
         f"What it does ({source}):",
@@ -238,7 +248,7 @@ def render_alert(item: dict, app_url: str, session_name: str) -> tuple[str, str,
         return (f'<div><a href="{e(links["relevant"])}" style="{btn} #1f7a4d;color:#1f7a4d;background:#dcf1e5">&#10003; Relevant</a>'
                 f'<a href="{e(links["not_relevant"])}" style="{btn} #b3261e;color:#b3261e;background:#f8dedb">&#10005; Not relevant</a></div>')
     area_rows = "".join(
-        f'<div style="margin-bottom:6px"><b style="color:#4f8a1e">{e(p["task_force"])} #{p["number"]}</b> &middot; {e(p["title"])}'
+        f'<div style="margin-bottom:6px"><b style="color:#4f8a1e">{e(phead(p))}</b> &middot; {e(p["title"])}'
         f'{review_buttons(p)}</div>'
         for p in item["priorities"]
     ) or e(area_text)

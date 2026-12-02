@@ -106,6 +106,20 @@ progress bar.
 - Filter by agenda priority, relevance (not reviewed, relevant, not relevant)
   and position (including "No position yet").
 
+## 2027 Session Bills
+
+The nine topics the Chamber is running bills on in 2027 (Triple Factor
+Taxation & Throwback Tax, TriShare Childcare, Mental Health Crisis Targeted
+Funding, Tourism Promotional Fund Increase, Aerospace Incentives, Economic
+Development Fund, Transportation Funding, Site Readiness Investment, Workforce
+Housing) are a group in agenda.json (ids `sb-1` to `sb-9`), matched on title
+and full bill text like the agenda, each with its own keywords and threshold.
+The home screen's main button, the Session Bills list (with a chip per topic),
+the scoreboard, the Friday report and the new-bill emails follow these topics.
+The full 21-item OneVoice agenda is still matched and one tap away ("Full
+OneVoice Agenda"); Settings › "Email me about new bills that match" switches
+the focus back to the whole agenda. Edit a topic's keywords on the Agenda page.
+
 ## Session scoreboard
 
 The Scoreboard screen shows the session at a glance: OneVoice bills filed, marked

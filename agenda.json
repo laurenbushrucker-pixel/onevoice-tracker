@@ -3,6 +3,218 @@
  "note": "Keywords are matched against each bill's short title and subjects, case-insensitive, as whole words. End a keyword with * to match any ending (psychiatr* matches psychiatric and psychiatry). A bill that also matches one of a priority's exclusion words is not counted for that priority. Edit them in the app's Agenda tab.",
  "priorities": [
   {
+   "id": "sb-1",
+   "task_force": "2027 Session Bills",
+   "number": 1,
+   "title": "Triple Factor Taxation & Throwback Tax",
+   "summary": "Move corporate income tax apportionment away from the three-factor formula and repeal the throwback rule.",
+   "keywords": [
+    "throwback",
+    "throw-back",
+    "throwback rule",
+    "sales factor",
+    "payroll factor",
+    "property factor",
+    "three-factor",
+    "three factor",
+    "single sales factor",
+    "single-sales factor",
+    "apportionment formula",
+    "apportionment of income",
+    "apportionment factor*",
+    "apportionment of business income",
+    "apportioned to this state"
+   ],
+   "exclude": [],
+   "min_hits": 1,
+   "top": true
+  },
+  {
+   "id": "sb-2",
+   "task_force": "2027 Session Bills",
+   "number": 2,
+   "title": "TriShare Childcare",
+   "summary": "Tri-Share child care: employers, employees and the state split the cost of child care.",
+   "keywords": [
+    "Tri-Share",
+    "TriShare",
+    "Tri Share",
+    "child care cost-share*",
+    "child care cost share*",
+    "shared child care",
+    "child care cost-sharing"
+   ],
+   "exclude": [],
+   "min_hits": 1,
+   "top": true
+  },
+  {
+   "id": "sb-3",
+   "task_force": "2027 Session Bills",
+   "number": 3,
+   "title": "Mental Health Crisis Targeted Funding",
+   "summary": "Targeted funding for mental health crisis services: crisis centers, mobile crisis teams, 988 and stabilization.",
+   "keywords": [
+    "mental health crisis",
+    "behavioral health crisis",
+    "crisis center*",
+    "crisis stabilization",
+    "urgent recovery center*",
+    "mobile crisis",
+    "crisis response team*",
+    "988 Mental Health",
+    "988 Suicide",
+    "988 crisis",
+    "crisis intervention"
+   ],
+   "exclude": [],
+   "min_hits": 2,
+   "top": true
+  },
+  {
+   "id": "sb-4",
+   "task_force": "2027 Session Bills",
+   "number": 4,
+   "title": "Tourism Promotional Fund Increase",
+   "summary": "Increase the Oklahoma Tourism and Recreation Department's promotional fund.",
+   "keywords": [
+    "Tourism Promotion",
+    "tourism promotional",
+    "Tourism Promotion Revolving Fund",
+    "Oklahoma Tourism Promotion Act",
+    "tourism marketing",
+    "Tourism and Recreation Department Revolving Fund",
+    "Travel and Tourism"
+   ],
+   "exclude": [],
+   "min_hits": 1,
+   "top": true
+  },
+  {
+   "id": "sb-5",
+   "task_force": "2027 Session Bills",
+   "number": 5,
+   "title": "Aerospace Incentives",
+   "summary": "Incentives for aerospace and aviation industry growth, engineers and workforce.",
+   "keywords": [
+    "aerospace",
+    "Aerospace Industry Engineer",
+    "aircraft manufactur*",
+    "aircraft maintenance",
+    "aviation industr*",
+    "aviation manufactur*",
+    "space industry",
+    "Space Industry Development",
+    "spaceport",
+    "Air and Space Port",
+    "advanced air mobility"
+   ],
+   "exclude": [
+    "memorial*",
+    "designating",
+    "designation"
+   ],
+   "min_hits": 2,
+   "top": true
+  },
+  {
+   "id": "sb-6",
+   "task_force": "2027 Session Bills",
+   "number": 6,
+   "title": "Economic Development Fund",
+   "summary": "A dedicated, closing or deal fund for economic development projects.",
+   "keywords": [
+    "economic development fund",
+    "Economic Development Revolving Fund",
+    "deal closing fund",
+    "Quick Action Closing Fund",
+    "closing fund",
+    "Strategic Investment",
+    "dedicated funding stream",
+    "Large-scale Economic Activity and Development",
+    "LEAD Act",
+    "Progressing Rural Economic Prosperity",
+    "PREP Fund"
+   ],
+   "exclude": [],
+   "min_hits": 1,
+   "top": true
+  },
+  {
+   "id": "sb-7",
+   "task_force": "2027 Session Bills",
+   "number": 7,
+   "title": "Transportation Funding",
+   "summary": "Funding for roads, bridges and transit: ROADS Fund, CIRB, the State Transportation Fund and the Eight-Year Plan.",
+   "keywords": [
+    "ROADS Fund",
+    "Rebuilding Oklahoma Access and Driver Safety",
+    "County Improvements for Roads and Bridges",
+    "CIRB",
+    "State Transportation Fund",
+    "transportation funding",
+    "Eight-Year Construction Work Plan",
+    "8-Year Construction Work Plan",
+    "motor fuel tax*",
+    "motor fuel excise",
+    "Public Transit Revolving Fund",
+    "roads and bridges",
+    "road and bridge fund*"
+   ],
+   "exclude": [
+    "memorial*",
+    "designating",
+    "designation"
+   ],
+   "min_hits": 1,
+   "top": true
+  },
+  {
+   "id": "sb-8",
+   "task_force": "2027 Session Bills",
+   "number": 8,
+   "title": "Site Readiness Investment",
+   "summary": "Investment in shovel-ready, certified industrial sites.",
+   "keywords": [
+    "site readiness",
+    "site development",
+    "shovel-ready",
+    "shovel ready",
+    "site certification",
+    "certified site*",
+    "industrial site*",
+    "industrial park*",
+    "megasite*",
+    "site preparation",
+    "Site Development Program",
+    "site readiness program"
+   ],
+   "exclude": [],
+   "min_hits": 2,
+   "top": true
+  },
+  {
+   "id": "sb-9",
+   "task_force": "2027 Session Bills",
+   "number": 9,
+   "title": "Workforce Housing",
+   "summary": "Housing working families can afford: workforce and attainable housing, housing tax credits and Housing Finance Agency programs.",
+   "keywords": [
+    "workforce housing",
+    "attainable housing",
+    "affordable housing",
+    "housing tax credit*",
+    "low-income housing",
+    "Housing Finance Agency",
+    "Housing Stability",
+    "housing supply",
+    "housing development"
+   ],
+   "exclude": [],
+   "min_hits": 2,
+   "top": true
+  },
+  {
    "id": "enr-1",
    "task_force": "Energy and Natural Resources",
    "number": 1,

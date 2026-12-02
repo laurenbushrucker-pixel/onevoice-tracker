@@ -634,3 +634,16 @@ ul.plain { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column
   .leg-head img { width: 84px; height: 105px; }
 }
 .leg-head .leg-ph { width: 110px; height: 138px; font-size: 1.6rem; border-radius: 12px; }
+
+/* 2027 session bills: switch + topic chips */
+.nb-mode { margin-bottom: 10px; }
+.topic-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.chip-btn { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 99px; padding: 6px 12px; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+.chip-btn[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; }
+.agenda-tag.session { background: var(--brand); color: #fff; }
+@media (max-width: 760px) {
+  .topic-chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; margin-right: -16px; scrollbar-width: none; }
+  .chip-btn { flex: none; min-height: 36px; }
+  .nb-mode { display: flex; }
+  .nb-mode button { flex: 1; }
+}
