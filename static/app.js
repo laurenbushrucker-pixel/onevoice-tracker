@@ -211,7 +211,7 @@ async function loadHome() {
   $("#home-date").textContent = now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
   const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   $("#home-hello").innerHTML = state.me
-    ? `${greet}, ${esc(niceName(state.me))} <button class="hero-who" type="button" id="hero-switch" aria-label="Not ${esc(niceName(state.me))}? Switch person">Not ${esc(niceName(state.me))}?</button>`
+    ? `${greet}, ${esc(niceName(state.me))}`
     : esc(greet);
   $("#who-pick").hidden = !!state.me;
   $("#who-btns").innerHTML = TEAM.map((n) => `<button type="button" class="who-btn" data-who="${n}">${n}</button>`).join("") +
@@ -220,8 +220,7 @@ async function loadHome() {
     if (b.dataset.who) setMe(b.dataset.who); else if (!(await askName())) return;
     await loadFavIds(); loadHome();
   }));
-  const sw = $("#hero-switch");
-  if (sw) sw.addEventListener("click", async () => { if (await askName()) { await loadFavIds(); loadHome(); } });
+
   const st = h.session_status || {};
   $("#home-status").textContent = st.phase === "in"
     ? `Day ${st.day} of the ${st.year} session · ${st.days_left} day${st.days_left === 1 ? "" : "s"} to sine die`
@@ -1971,12 +1970,11 @@ function bindFavList(root) {
 }
 async function loadFavorites() {
   const box = $("#fav-list");
-  $("#fav-who").innerHTML = state.me ? `${esc(niceName(state.me))}’s favorites · <button class="linklike" type="button" id="fav-rename">not you?</button>` : "";
+  $("#fav-who").textContent = state.me ? `${niceName(state.me)}’s favorites` : "";
   if (!state.me) {
     box.innerHTML = `<li class="empty"><h2>Your favorite bills, one tap away</h2><p>Tap the ☆ star on any bill to add it here. The first time, the tracker asks your first name so your favorites follow you on your phone and computer.</p><a class="btn" href="#find">Find a bill</a></li>`;
     return;
   }
-  $("#fav-rename") && ($("#fav-rename").onclick = async () => { if (await askName()) { await loadFavIds(); loadFavorites(); } });
   box.innerHTML = `<li class="hint">Loading…</li>`;
   let d;
   try { d = await api(`/api/favorites?session=${state.session}`); } catch (e) { box.innerHTML = `<li class="hint">${esc(e.message)}</li>`; return; }
