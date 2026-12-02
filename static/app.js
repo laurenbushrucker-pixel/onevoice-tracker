@@ -1731,6 +1731,8 @@ async function renderIcal(fresh) {
   const s = fresh || (state.settings && state.settings.ical);
   if (!s) return;
   const url = $("#ical-all").checked ? (s.ours || s.hearings) : (s.all || s.hearings);
+  const n = s.counts;
+  $("#ical-count").textContent = n ? `Right now this link has ${n.events} event${n.events === 1 ? "" : "s"}: ${n.events - n.deadlines} committee meeting${n.events - n.deadlines === 1 ? "" : "s"} (${n.ours} with our bills) and ${n.deadlines} Legislature date${n.deadlines === 1 ? "" : "s"}.` : "";
   $("#ical-url").value = url;
   $("#ical-open").href = url.replace(/^https?:\/\//, "webcal://");
 }

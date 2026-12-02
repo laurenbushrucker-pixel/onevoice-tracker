@@ -3664,7 +3664,13 @@ def ical_urls(new: bool = False) -> dict:
     base = (settings()["app_url"] or request.host_url).rstrip("/")
     tok = ical_token(new)
     url = f"{base}/cal/{tok}.ics"
-    return {"hearings": url, "all": url, "ours": url + "?ours=1",
+    try:
+        full, ours = build_ics(DEFAULT_SESSION, True), build_ics(DEFAULT_SESSION, False)
+        counts = {"events": full.count("BEGIN:VEVENT"), "deadlines": full.count("UID:deadline-"),
+                  "ours": ours.count("BEGIN:VEVENT") - ours.count("UID:deadline-")}
+    except Exception:  # noqa: BLE001
+        counts = None
+    return {"hearings": url, "all": url, "ours": url + "?ours=1", "counts": counts,
             "webcal": url.replace("https://", "webcal://").replace("http://", "webcal://")}
 
 
