@@ -1053,6 +1053,19 @@ def scheduler() -> None:
 # ------------------------------------------------------- push notifications
 
 
+def vapid_contact() -> str:
+    """The contact the push services require with each notification: the site's own address as
+    scheme and host only ("https://onevoice.example.org", no trailing slash or path, which the
+    push library rejects), or else the sender's email as a mailto: link."""
+    from urllib.parse import urlparse
+    u = urlparse((settings().get("app_url") or APP_URL or "").strip())
+    if u.scheme == "https" and u.hostname and "." in u.hostname:
+        return f"https://{u.hostname}"
+    sender = (ov.smtp_settings().get("sender") or "").strip()
+    m = re.search(r"[\w.+-]+@[\w-]+(\.[\w-]+)+", sender)
+    return f"mailto:{m.group(0)}" if m else "mailto:alerts@example.org"
+
+
 def vapid_signer():
     """The signing key as the push library wants it (RFC 8292 "vapid" scheme, which Apple requires)."""
     from py_vapid import Vapid02
@@ -1090,7 +1103,7 @@ def send_push(kind: str, title: str, body: str, url: str = "/", tag: str = "") -
         return 0
     signer = vapid_signer()
     st = settings()
-    contact = st["app_url"] if (st["app_url"] or "").startswith("https://") else "mailto:" + (ov.smtp_settings()["sender"] or "alerts@example.org")
+    contact = vapid_contact()
     payload = json.dumps({"title": title, "body": body, "url": url, "tag": tag or kind})
     sent = 0
     for r in subs:
@@ -2430,7 +2443,7 @@ def api_push_test():
     try:
         from pywebpush import webpush
         st = settings()
-        contact = st["app_url"] if (st["app_url"] or "").startswith("https://") else "mailto:alerts@example.org"
+        contact = vapid_contact()
         webpush(json.loads(r["sub"]), json.dumps({"title": "OneVoice Tracker", "body": "Notifications are working on this device.",
                                                   "url": "/#home", "tag": "test"}),
                 vapid_private_key=vapid_signer(), vapid_claims={"sub": contact}, ttl=600, timeout=15)
