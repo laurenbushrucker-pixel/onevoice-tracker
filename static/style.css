@@ -749,3 +749,18 @@ ul.plain { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column
 .who-btn:hover { background: rgba(255,255,255,0.2); }
 .who-btn.other { font-weight: 600; color: rgba(255,255,255,0.8); }
 .who-btns.light .who-btn { background: var(--brand-soft); color: var(--brand); border-color: transparent; }
+
+/* ---------- iPhone home-screen app: status bar and home bar ---------- */
+html { background: var(--masthead); }            /* overscroll and the iOS status-bar fade show charcoal, not grey */
+body { min-height: 100vh; min-height: 100dvh; }
+.statusbar-bg { position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: var(--masthead); z-index: 30; pointer-events: none; }
+@media (max-width: 760px) {
+  .masthead-row { padding-block: calc(14px + env(safe-area-inset-top, 0px)) 12px; }
+  .brand { gap: 10px; }
+  .brand h1 { font-size: 1.15rem; letter-spacing: 0; }
+  body { padding-bottom: calc(66px + max(8px, env(safe-area-inset-bottom, 0px) - 14px)); }
+  .bottom-nav { padding: 4px max(6px, env(safe-area-inset-right, 0px)) max(8px, calc(env(safe-area-inset-bottom, 0px) - 14px)) max(6px, env(safe-area-inset-left, 0px)); }
+  .bottom-nav a { padding: 5px 0 2px; }
+  .nav-log-btn { height: 56px; margin-top: -16px; border-radius: 16px; }
+  .toast { bottom: calc(80px + max(8px, env(safe-area-inset-bottom, 0px) - 14px)); }
+}
