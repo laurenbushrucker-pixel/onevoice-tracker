@@ -703,3 +703,21 @@ ul.plain { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column
   .qgrid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .qlink { min-height: 96px; padding: 12px 4px; font-size: 0.8rem; }
 }
+
+/* tracks */
+.add-track { gap: 8px; }
+.add-track-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.add-track-row .grow, .track-pick .grow { flex: 1 1 240px; }
+.add-track-row input, .track-pick input { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--fg); font-weight: 400; }
+.add-track-row .stack:not(.grow) { flex: 1 1 200px; }
+.track-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.track-head th { text-align: left; background: var(--surface-2); font-family: var(--font-display); font-size: 0.95rem; padding: 10px 12px; }
+.track-tag { display: inline-block; margin-top: 4px; font-size: 0.72rem; font-weight: 700; color: var(--brand); background: var(--brand-soft); padding: 1px 7px; border-radius: 99px; }
+.track-pick { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+@media (max-width: 760px) {
+  .track-chips { flex-wrap: nowrap; overflow-x: auto; margin-right: -16px; padding-bottom: 4px; }
+  .track-chips .chip-btn { flex: none; }
+  .add-track-row .btn { width: 100%; min-height: 44px; }
+  .add-track-row input { font-size: 16px; }
+  .track-head th { display: block; }
+}

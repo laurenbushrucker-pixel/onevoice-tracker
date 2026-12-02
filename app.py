@@ -43,7 +43,7 @@ DB_PATH = Path(os.environ.get("BILLTRACKER_DB", ROOT / "data" / "tracker.db"))
 DEFAULT_SESSION = os.environ.get("BILLTRACKER_SESSION", "2700")
 # Sessions whose new filings trigger email alerts (comma separated).
 ALERT_SESSIONS = [s.strip().upper() for s in os.environ.get("BILLTRACKER_ALERT_SESSIONS", DEFAULT_SESSION).split(",") if s.strip()]
-REFRESH_HOURS = float(os.environ.get("BILLTRACKER_REFRESH_HOURS", "1"))  # how often tracked bills are re-checked; 0 = off
+REFRESH_HOURS = float(os.environ.get("BILLTRACKER_REFRESH_HOURS", "0.25"))  # how often tracked bills are re-checked; 0 = off
 CENTRAL = ZoneInfo("America/Chicago")
 CHECKIN_HOUR = int(os.environ.get("BILLTRACKER_CHECKIN_HOUR", "7"))  # daily check-in email, Central time
 BACKUPS_KEPT = 14
@@ -1776,6 +1776,77 @@ def with_legislature(code: str, name: str) -> str:
     return f"{name} ({n}{suffix} Legislature)"
 
 
+# The team's tracks (the same names as their LegisOK tracks), plus any typed in the app.
+DEFAULT_TRACKS = ["Economic Development", "Energy and Natural Resources", "General Government and Legal Reform",
+                  "Health and Human Services", "Tourism and Quality of Life", "Transportation, Infrastructure, and Aerospace",
+                  "Workforce and Talent Strategies", "Criminal Justice", "Tax Reform"]
+
+
+def track_options() -> list[str]:
+    with db() as c:
+        used = [r["track"] for r in c.execute(
+            "SELECT track, COUNT(*) n FROM tracked WHERE COALESCE(track,'')!='' GROUP BY track ORDER BY n DESC")]
+    return list(dict.fromkeys(DEFAULT_TRACKS + used + ["Other"]))
+
+
+def fetch_tracked_details(session: str, bills: list[str]) -> None:
+    """Read newly tracked bills from oklegislature.gov in the background (title, author, history, text)."""
+    for b in bills:
+        try:
+            d = get_detail(session, b, refresh=True)
+            if d:
+                get_text(session, b, detail=d)
+        except Exception:  # noqa: BLE001 - the regular check picks it up later
+            continue
+    try:
+        match_session(session)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+@app.post("/api/tracked/bulk")
+def api_track_bulk():
+    """Add one or many bills to a track at once: "HB 1234, SB 56 hb2001"."""
+    body = request.get_json(force=True) or {}
+    s = (body.get("session") or DEFAULT_SESSION).upper()
+    raw = str(body.get("bills") or "")[:5000]
+    track = str(body.get("track") or "").strip()[:100]
+    position = body.get("position") if body.get("position") in POSITIONS else None
+    bills = so.bills_in(raw.upper())
+    for tok in re.split(r"[,;\n]+", raw):  # also "hb1234", "SB-5"
+        b = ok.normalize_bill(tok.replace("-", " ")) if tok.strip() else None
+        if b and b not in bills:
+            bills.append(b)
+    if not bills:
+        abort(400, "Type at least one bill number, like HB 1234 or SB 56.")
+    if len(bills) > 200:
+        abort(400, "That's more than 200 bills at once. Add them in smaller groups.")
+    added, moved = [], []
+    with db() as c:
+        for b in bills:
+            row = c.execute("SELECT track FROM tracked WHERE session=? AND bill=?", (s, b)).fetchone()
+            if row:
+                sets, args = [], []
+                if track:
+                    sets.append("track=?"); args.append(track)
+                if position:
+                    sets.append("position=?"); args.append(position)
+                if sets:
+                    c.execute(f"UPDATE tracked SET {', '.join(sets)} WHERE session=? AND bill=?", args + [s, b])
+                moved.append(b)
+            else:
+                c.execute("INSERT INTO tracked(session,bill,position,priority,track,added_at) VALUES(?,?,?,?,?,?)",
+                          (s, b, position or "monitor", "medium", track, now_iso()))
+                t_, n_ = ok.split_bill(b)
+                c.execute("INSERT OR IGNORE INTO bills(session,bill,bill_type,bill_num,first_seen) VALUES(?,?,?,?,?)",
+                          (s, b, t_, n_, now_iso()))
+                added.append(b)
+    if added:
+        threading.Thread(target=fetch_tracked_details, args=(s, added), daemon=True).start()
+    log_event("track_bulk", True, track=track, added=len(added), updated=len(moved))
+    return jsonify(added=[ok.display_bill(b) for b in added], updated=[ok.display_bill(b) for b in moved], track=track)
+
+
 @app.get("/api/config")
 def api_config():
     sessions = meta_get("sessions")
@@ -1795,6 +1866,7 @@ def api_config():
         priorities=PRIORITIES,
         stages=[{"key": k, "label": v} for k, v in ok.STAGES] + [{"key": "vetoed", "label": "Vetoed"}, {"key": "failed", "label": "Failed"}],
         agenda=get_priorities(),
+        tracks=track_options(),
         agenda_name=ov.load_seed().get("name", "OneVoice agenda"),
         refresh_hours=REFRESH_HOURS,
         filings_hours=FILINGS_HOURS,
@@ -1995,6 +2067,8 @@ def api_track():
         )
         if body.get("position") in POSITIONS:  # choosing a position on an already-tracked bill
             c.execute("UPDATE tracked SET position=? WHERE session=? AND bill=?", (body["position"], s, bill))
+        if str(body.get("track") or "").strip():
+            c.execute("UPDATE tracked SET track=? WHERE session=? AND bill=?", (str(body["track"]).strip()[:100], s, bill))
         row = c.execute(TRACKED_SQL + " WHERE t.session=? AND t.bill=?", (s, bill)).fetchone()
     return jsonify(with_agenda(s, [bill_row(row)])[0])
 
@@ -2053,7 +2127,7 @@ def api_bill(session, bill):
     d.update(
         redlines=reds,
         versions=[{"name": v["name"], "url": v["url"]} for v in d.get("documents", []) if v.get("group", "").startswith("Versions of")],
-        track_options=list(dict.fromkeys([p["task_force"] for p in get_priorities()] + EXTRA_TRACKS)),
+        track_options=track_options(),
         display=ok.display_bill(bill),
         stage=ok.stage_from_actions(bill, [ok.Action(**a) for a in d["actions"]]),
         url=ok.bill_url(bill, session),

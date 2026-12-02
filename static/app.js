@@ -515,12 +515,7 @@ function bindEvents() {
   $("#btn-filings").addEventListener("click", () => startJob(`/api/filings?session=${state.session}`, "Looking for newly filed bills"));
   $("#btn-index").addEventListener("click", () => startJob(`/api/index?session=${state.session}`, "Building the search index"));
   ["#mine-q", "#mine-position", "#mine-priority", "#mine-agenda", "#mine-sort"].forEach((s) => $(s).addEventListener("input", renderMine));
-  $("#quick-add").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const v = $("#quick-bill").value.trim();
-    if (!v) return;
-    if (await track(v)) $("#quick-bill").value = "";
-  });
+  $("#bulk-form").addEventListener("submit", addToTrack);
   $("#export").addEventListener("click", (e) => {
     e.preventDefault();
     window.location.href = `/api/export.csv?session=${state.session}`;
@@ -537,11 +532,6 @@ function bindEvents() {
   ["#find-agenda", "#find-dismissed", "#find-subject", "#find-chamber", "#find-stage", "#find-sort"].forEach((s) => $(s).addEventListener("change", () => {
     if (location.hash.startsWith("#bills-")) history.replaceState(null, "", "#find");
     $("#find-back").hidden = true;
-  if (h.startsWith("bill-")) {  // a notification or link to one bill: #bill-2700-HB1234
-    const [, sess, bill] = h.split("-");
-    history.replaceState(null, "", "#newbills");
-    if (sess && bill) openBill(sess, bill);
-  }
     runSearch(true);
   }));
   $("#find-more").addEventListener("click", () => runSearch(false));
@@ -586,6 +576,13 @@ function currentView() {
 }
 function route() {
   hideTip();
+  const deep = location.hash.replace("#", "");
+  if (!deep.startsWith("bill-") && !$("#drawer").hidden) closeDrawer();  // moving to another screen closes an open bill
+  if (deep.startsWith("bill-")) {  // a notification or email link to one bill: #bill-2700-HB1234
+    const [, sess, bill] = deep.split("-");
+    history.replaceState(null, "", "#newbills");
+    if (sess && bill) setTimeout(() => openBill(sess.toUpperCase(), bill.toUpperCase()), 0);
+  }
   if (location.hash.startsWith("#topic-")) {  // a topic on the home screen: its bills
     state.nbMode = "session"; state.nbTopic = location.hash.slice(7);
     document.querySelectorAll("#nb-topics [data-topic]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.topic === state.nbTopic)));
@@ -956,17 +953,26 @@ function renderMine() {
   renderPipeline();
   const q = $("#mine-q").value.trim().toLowerCase();
   const pos = $("#mine-position").value, pri = $("#mine-priority").value, ag = $("#mine-agenda").value, sort = $("#mine-sort").value;
+  renderTrackChips();
+  const tf = state.trackFilter || "";
   let rows = state.tracked.filter((t) =>
+    (!tf || (tf === "(none)" ? !t.track : t.track === tf)) &&
     (!pos || t.position === pos) && (!pri || t.priority === pri) && (!state.stageFilter || t.stage === state.stageFilter) &&
     (!ag || (ag === "any" ? t.agenda.length : t.agenda.some((a) => a.id === ag))) &&
     (!q || [t.display, t.bill, t.title, t.labels, t.notes].join(" ").toLowerCase().includes(q)));
   if (sort === "recent") rows.sort((a, b) => (b.last_action_date || "").localeCompare(a.last_action_date || ""));
   if (sort === "priority") rows.sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]);
+  if (sort === "track") rows.sort((a, b) => (a.track || "~").localeCompare(b.track || "~") || (a.bill_type || "").localeCompare(b.bill_type || "") || (a.bill_num || 0) - (b.bill_num || 0));
 
   const closed = state.status && state.status.closed;
-  $("#mine-table tbody").innerHTML = rows.map((t) => `
+  let lastTrack = null;
+  $("#mine-table tbody").innerHTML = rows.map((t) => {
+    const head = sort === "track" && (t.track || "") !== lastTrack
+      ? `<tr class="track-head"><th colspan="7">${esc(t.track || "No track yet")} <span class="hint">· ${rows.filter((x) => (x.track || "") === (t.track || "")).length}</span></th></tr>` : "";
+    lastTrack = t.track || "";
+    return head + `
     <tr data-bill="${esc(t.bill)}">
-      <td><span class="billno">${esc(t.display)}</span>${t.unseen ? `<span class="dot" title="${t.unseen} new action(s)"></span>` : ""}</td>
+      <td><span class="billno">${esc(t.display)}</span>${t.unseen ? `<span class="dot" title="${t.unseen} new action(s)"></span>` : ""}${t.track && sort !== "track" ? `<div class="track-tag">${esc(t.track)}</div>` : ""}</td>
       <td class="author">${esc(t.author || "")}</td>
       <td class="title">${summaryCell(t)}${officialTitle(t)}
         ${agendaTags(t.agenda)}
@@ -975,12 +981,12 @@ function renderMine() {
       <td>${stagePill(t.stage, t.stage_label, closed)}</td>
       <td class="cell-pos"><select data-field="position" class="pos-${esc(t.position)}" aria-label="Position on ${esc(t.display)}">${optionList(state.config.positions, t.position)}</select>${t.reason ? `<div class="why-small" title="${esc(t.reason)}">${esc(t.reason)}</div>` : ""}</td>
       <td class="cell-pri"><select data-field="priority" aria-label="Priority for ${esc(t.display)}">${optionList(state.config.priorities, t.priority)}</select></td>
-    </tr>`).join("");
+    </tr>`; }).join("");
   $("#mine-empty").hidden = state.tracked.length > 0;
   $("#mine-table").closest(".table-wrap").hidden = state.tracked.length === 0;
 
   bindSummarize($("#mine-table tbody"));
-  $("#mine-table tbody").querySelectorAll("tr").forEach((tr) => {
+  $("#mine-table tbody").querySelectorAll("tr[data-bill]").forEach((tr) => {
     tr.addEventListener("click", (e) => { if (!e.target.closest("select, button")) openBill(state.session, tr.dataset.bill); });
     tr.querySelectorAll("select").forEach((sel) => sel.addEventListener("change", async () => {
       await saveTracking(tr.dataset.bill, { [sel.dataset.field]: sel.value });
@@ -988,9 +994,46 @@ function renderMine() {
   });
 }
 
-async function track(billText) {
+// ------------------------------------------------------------------ tracks
+function trackNames() {
+  const used = state.tracked.map((t) => t.track).filter(Boolean);
+  return [...new Set([...(state.config.tracks || []), ...used])];
+}
+function fillTrackList() {
+  $("#track-list").innerHTML = trackNames().map((t) => `<option value="${esc(t)}">`).join("");
+}
+function renderTrackChips() {
+  const counts = {};
+  state.tracked.forEach((t) => { const k = t.track || "(none)"; counts[k] = (counts[k] || 0) + 1; });
+  const names = Object.keys(counts).sort((a, b) => (a === "(none)") - (b === "(none)") || a.localeCompare(b));
+  const cur = state.trackFilter || "";
+  $("#track-chips").hidden = !state.tracked.length;
+  $("#track-chips").innerHTML = `<button type="button" class="chip-btn" data-track="" aria-pressed="${!cur}">All tracks · ${state.tracked.length}</button>` +
+    names.map((n) => `<button type="button" class="chip-btn" data-track="${esc(n)}" aria-pressed="${cur === n}">${esc(n === "(none)" ? "No track" : n)} · ${counts[n]}</button>`).join("");
+  $("#track-chips").querySelectorAll("[data-track]").forEach((b) => b.addEventListener("click", () => { state.trackFilter = b.dataset.track; renderMine(); }));
+  fillTrackList();
+}
+async function addToTrack(e) {
+  e.preventDefault();
+  const bills = $("#bulk-bills").value.trim(), trackName = $("#bulk-track").value.trim();
+  if (!bills) { toast("Type at least one bill number.", true); return; }
+  const btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
   try {
-    const row = await api("/api/tracked", { method: "POST", body: { session: state.session, bill: billText } });
+    const r = await api("/api/tracked/bulk", { method: "POST", body: { session: state.session, bills, track: trackName } });
+    const parts = [];
+    if (r.added.length) parts.push(`Added ${r.added.join(", ")}`);
+    if (r.updated.length) parts.push(`${trackName ? "Moved" : "Already tracking"} ${r.updated.join(", ")}`);
+    $("#bulk-result").textContent = parts.join(". ") + (trackName ? ` to ${trackName}.` : ".") + (r.added.length ? " Details fill in within a minute." : "");
+    toast(r.added.length ? `Now tracking ${r.added.length} bill${r.added.length === 1 ? "" : "s"}` : "Updated");
+    $("#bulk-bills").value = "";
+    await loadTracked();
+    if (r.added.length) setTimeout(loadTracked, 20000);
+  } catch (err) { toast(err.message, true); } finally { btn.disabled = false; }
+}
+
+async function track(billText, trackName = "") {
+  try {
+    const row = await api("/api/tracked", { method: "POST", body: { session: state.session, bill: billText, track: trackName } });
     toast(`Now tracking ${row.display}`);
     await Promise.all([loadTracked(), loadAgenda()]);
     if (currentView() === "find") renderResults();
@@ -1294,7 +1337,7 @@ function renderDrawer(d) {
         <label for="t-position">Position<select id="t-position">${optionList(state.config.positions, t.position)}</select></label>
         <label for="t-priority">Priority<select id="t-priority">${optionList(state.config.priorities, t.priority)}</select></label>
         <label for="t-labels">Labels (comma separated)<input id="t-labels" value="${esc(t.labels)}" placeholder="e.g. education, budget"></label>
-        <label for="t-track">Track on the Friday report<input id="t-track" list="track-options" value="${esc(t.track || "")}" placeholder="Automatic (OneVoice task force)">
+        <label for="t-track">Track<input id="t-track" list="track-list" value="${esc(t.track || "")}" placeholder="Pick or type a track">
           <datalist id="track-options">${(d.track_options || []).map((o) => `<option value="${esc(o)}">`).join("")}</datalist></label>
       </div>
       <label for="t-reason">Why this position<input id="t-reason" maxlength="1000" value="${esc(t.reason || "")}" placeholder="The reason for the Chamber’s position, for the record"></label>
@@ -1304,10 +1347,11 @@ function renderDrawer(d) {
         <span id="untrack-area"><button class="btn btn-danger btn-sm" type="button" id="untrack">Stop tracking</button></span>
       </div>
     </form>` : `
-    <div class="track-box row-end">
-      <span>You are not tracking this bill.</span>
-      <button class="btn" type="button" id="track-this">Track this bill</button>
-    </div>`}
+    <form class="track-box track-pick" id="track-this-form">
+      <label class="stack grow" for="track-this-name">Add to a track
+        <input id="track-this-name" list="track-list" placeholder="Pick or type a track" autocomplete="off"></label>
+      <button class="btn" type="submit" id="track-this">Track this bill</button>
+    </form>`}
 
     <div>
       <h3 class="section-h">History (${d.actions.length} actions, newest first)</h3>
@@ -1350,8 +1394,10 @@ function renderDrawer(d) {
       });
     });
   } else {
-    $("#track-this").addEventListener("click", async () => {
-      if (await track(d.bill)) openBill(d.session, d.bill);
+    fillTrackList();
+    $("#track-this-form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      if (await track(d.bill, $("#track-this-name").value.trim())) openBill(d.session, d.bill);
     });
   }
 }

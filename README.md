@@ -120,6 +120,15 @@ The full 21-item OneVoice agenda is still matched and one tap away ("Full
 OneVoice Agenda"); Settings › "Email me about new bills that match" switches
 the focus back to the whole agenda. Edit a topic's keywords on the Agenda page.
 
+## Tracks (adding bills during session)
+
+My Bills has an **Add bills to a track** box: paste one or many bill numbers
+("HB 1234, SB 56 hb2001") and pick or type a track (the team's LegisOK track
+names are built in). New bills are read from oklegislature.gov right away, and
+every tracked bill is re-checked every 15 minutes (`BILLTRACKER_REFRESH_HOURS`,
+default 0.25). My Bills groups and filters by track, and a bill's page has a
+track picker. The Friday report uses each bill's track.
+
 ## Session scoreboard
 
 The Scoreboard screen shows the session at a glance: OneVoice bills filed, marked

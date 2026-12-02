@@ -267,6 +267,18 @@
 
   <!-- My bills -->
   <section id="view-mine" class="view" hidden>
+    <form class="panel wide add-track" id="bulk-form">
+      <h2>Add bills to a track</h2>
+      <div class="add-track-row">
+        <label class="stack grow" for="bulk-bills">Bill numbers (one or many)
+          <input id="bulk-bills" placeholder="HB 1234, SB 56, HB 2001" autocomplete="off" inputmode="text"></label>
+        <label class="stack" for="bulk-track">Track
+          <input id="bulk-track" list="track-list" placeholder="Pick or type a track" autocomplete="off"></label>
+        <button class="btn" type="submit">Add</button>
+      </div>
+      <p class="hint" id="bulk-result">Bills are checked on oklegislature.gov right away, then every 15 minutes.</p>
+    </form>
+    <div class="track-chips" id="track-chips" role="group" aria-label="Filter by track"></div>
     <div class="pipeline" id="pipeline" aria-label="Tracked bills by status"></div>
     <div class="toolbar">
       <input id="mine-q" type="search" placeholder="Filter by number, title, label or note" aria-label="Filter tracked bills">
@@ -274,14 +286,11 @@
       <select id="mine-priority" aria-label="Priority"><option value="">Any priority</option></select>
       <select id="mine-agenda" aria-label="OneVoice priority"><option value="">Any agenda item</option></select>
       <select id="mine-sort" aria-label="Sort">
+        <option value="track">Group by track</option>
         <option value="bill">Sort by bill number</option>
         <option value="recent">Sort by latest action</option>
         <option value="priority">Sort by priority</option>
       </select>
-      <form class="quick-add" id="quick-add">
-        <input id="quick-bill" placeholder="Add bill, e.g. HB 1234" aria-label="Bill number to track">
-        <button class="btn" type="submit">Track</button>
-      </form>
       <a class="btn btn-ghost" id="export" href="#">Export CSV</a>
     </div>
     <div class="table-wrap">
@@ -467,5 +476,6 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script src="/static/app.js"></script>
+<datalist id="track-list"></datalist>
 </body>
 </html>
